@@ -1,0 +1,11 @@
+{
+  "id": "/medication-reminder-app/",
+  "name": "Medication Reminder",
+  "short_name": "Medication",
+  "lang": "zh-CN",
+  "start_url": "/medication-reminder-app/",
+  "scope": "/medication-reminder-app/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff"
+}

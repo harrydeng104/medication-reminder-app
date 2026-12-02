@@ -43,7 +43,7 @@ type Medication = {
   time: string
 }
 
-const MEDICATION_KEY = 'medication-reminder.medication'
+
 
 function normalizeAnswer(text: string) {
   return text.normalize('NFKC').replace(/[\s\p{P}]/gu, '').toLowerCase()
@@ -64,40 +64,6 @@ function classifyAnswer(
     return 'help'
   }
   return expected && answer.includes(expected) ? 'correct' : 'unmatched'
-}
-
-function loadMedication(): { medication: Medication; error: string } {
-  const empty = { phrase: '', time: '' }
-
-  try {
-    const saved = localStorage.getItem(MEDICATION_KEY)
-
-    if (saved === null) {
-      return { medication: empty, error: '' }
-    }
-
-    const parsed: unknown = JSON.parse(saved)
-
-    if (
-      typeof parsed !== 'object' ||
-      parsed === null ||
-      !('phrase' in parsed) ||
-      typeof parsed.phrase !== 'string' ||
-      !parsed.phrase.trim() ||
-      !('time' in parsed) ||
-      typeof parsed.time !== 'string' ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(parsed.time)
-    ) {
-      throw new Error('Invalid medication configuration')
-    }
-
-    return { medication: parsed as Medication, error: '' }
-  } catch {
-    return {
-      medication: empty,
-      error: 'Medication configuration could not be loaded.',
-    }
-  }
 }
 
 function loadHistory(): { timestamps: string[]; error: string } {
@@ -135,6 +101,38 @@ function App() {
   const [subscriptionId, setSubscriptionId] = useState('')
   const [pushStatus, setPushStatus] = useState('')
   const [pushBusy, setPushBusy] = useState(false)
+  const [scheduleId, setScheduleId] = useState('')
+  const [scheduleReady, setScheduleReady] = useState(false)
+  const [medicationBusy, setMedicationBusy] = useState(false)
+
+  async function loadSavedSchedule(deviceId: string) {
+    setScheduleReady(false)
+    setMedicationMessage('')
+    setMedicationError('')
+    const result = await callPushFunction({
+      action: 'load-schedule',
+      subscriptionId: deviceId,
+    })
+    const saved = result.schedule
+    if (saved !== null && (
+      !saved || typeof saved.id !== 'string' ||
+      typeof saved.medication_phrase !== 'string' ||
+      typeof saved.reminder_time !== 'string' ||
+      !/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(saved.reminder_time) ||
+      saved.time_zone !== 'America/New_York'
+    )) {
+      throw new Error('Invalid schedule response.')
+    }
+    const loaded = saved
+      ? { phrase: saved.medication_phrase, time: saved.reminder_time.slice(0, 5) }
+      : { phrase: '', time: '' }
+    setScheduleId(saved?.id ?? crypto.randomUUID())
+    setMedication(loaded)
+    setPhrase(loaded.phrase)
+    setTime(loaded.time)
+    setMedicationMessage(saved ? 'Schedule loaded from Supabase.' : 'No saved schedule for this device yet.')
+    setScheduleReady(true)
+  }
 
   async function callPushFunction(body: object) {
     const response = await fetch(PUSH_FUNCTION_URL, {
@@ -191,6 +189,7 @@ function App() {
       }
       setSubscriptionId(result.subscriptionId)
       setPushStatus('Notifications enabled.')
+      await loadSavedSchedule(result.subscriptionId)
     } catch (error) {
       setPushStatus(
         error instanceof Error ? error.message : 'Registration failed. Please try again.',
@@ -215,12 +214,11 @@ function App() {
     }
   }
 
-  const [initialMedication] = useState(loadMedication)
-  const [medication, setMedication] = useState(initialMedication.medication)
-  const [phrase, setPhrase] = useState(initialMedication.medication.phrase)
-  const [time, setTime] = useState(initialMedication.medication.time)
+  const [medication, setMedication] = useState<Medication>({ phrase: '', time: '' })
+  const [phrase, setPhrase] = useState('')
+  const [time, setTime] = useState('')
   const [medicationMessage, setMedicationMessage] = useState('')
-  const [medicationError, setMedicationError] = useState(initialMedication.error)
+  const [medicationError, setMedicationError] = useState('')
   const [initialHistory] = useState(loadHistory)
   const [timestamps, setTimestamps] = useState(initialHistory.timestamps)
   const [error, setError] = useState(initialHistory.error)
@@ -445,25 +443,43 @@ function App() {
     }
   }
 
-  function saveMedication(event: React.SubmitEvent<HTMLFormElement>) {
+  async function saveMedication(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const nextMedication = { phrase: phrase.trim(), time }
 
-    if (!nextMedication.phrase) {
-      setMedicationError('Enter a medication phrase.')
+    if (!scheduleReady || !subscriptionId || !scheduleId || !testCredential) {
+      setMedicationError('Enter the test credential and enable notifications to load the schedule first.')
+      return
+    }
+    if (!nextMedication.phrase || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      setMedicationError('Enter a medication phrase and valid reminder time.')
       setMedicationMessage('')
       return
     }
 
+    setMedicationBusy(true)
+    setMedicationMessage('')
+    setMedicationError('')
     try {
-      localStorage.setItem(MEDICATION_KEY, JSON.stringify(nextMedication))
+      const result = await callPushFunction({
+        action: 'save-schedule',
+        scheduleId,
+        medicationPhrase: nextMedication.phrase,
+        reminderTime: nextMedication.time,
+        subscriptionId,
+      })
+      if (result.scheduleId !== scheduleId) {
+        throw new Error('Invalid schedule save response.')
+      }
       setMedication(nextMedication)
       setMedicationError('')
-      setMedicationMessage('Medication saved.')
-    } catch {
-      setMedicationError('Medication could not be saved. Please try again.')
+      setMedicationMessage('Schedule saved to Supabase. Automatic reminders are not active yet.')
+    } catch (error) {
+      setMedicationError(error instanceof Error ? error.message : 'Schedule could not be saved. Please try again.')
       setMedicationMessage('')
+    } finally {
+      setMedicationBusy(false)
     }
   }
 
@@ -499,16 +515,23 @@ function App() {
               onChange={(event) => {
                 setTestCredential(event.target.value)
                 setSubscriptionId('')
+                setScheduleReady(false)
+                setScheduleId('')
+                setMedication({ phrase: '', time: '' })
+                setPhrase('')
+                setTime('')
+                setMedicationMessage('')
+                setMedicationError('')
                 setPushStatus('')
               }}
-              disabled={pushBusy}
+              disabled={pushBusy || medicationBusy || listening}
             />
           </label>
         </p>
         <button
           type="button"
           onClick={enableNotifications}
-          disabled={pushBusy || !testCredential}
+          disabled={pushBusy || medicationBusy || listening || !testCredential}
         >
           Enable notifications
         </button>
@@ -516,7 +539,7 @@ function App() {
         <button
           type="button"
           onClick={sendTestNotification}
-          disabled={pushBusy || !subscriptionId || !testCredential}
+          disabled={pushBusy || medicationBusy || !subscriptionId || !testCredential}
         >
           Send test notification
         </button>
@@ -525,6 +548,7 @@ function App() {
 
       <section aria-labelledby="medication-heading">
         <h2 id="medication-heading">Medication setup</h2>
+        <p>Enable notifications above to load this device's saved schedule. Times use Eastern Time. Saving does not activate automatic reminders yet.</p>
 
         <form onSubmit={saveMedication}>
           <p>
@@ -538,6 +562,7 @@ function App() {
                   setMedicationMessage('')
                 }}
                 placeholder="药"
+                disabled={!scheduleReady || medicationBusy || pushBusy || listening}
                 required
               />
             </label>
@@ -545,10 +570,11 @@ function App() {
 
           <p>
             <label>
-              Daily reminder time
+              Daily reminder time (Eastern Time)
               <br />
               <input
                 type="time"
+                disabled={!scheduleReady || medicationBusy || pushBusy || listening}
                 value={time}
                 onChange={(event) => {
                   setTime(event.target.value)
@@ -559,8 +585,8 @@ function App() {
             </label>
           </p>
 
-          <button type="submit" disabled={Boolean(initialMedication.error)}>
-            Save medication
+          <button type="submit" disabled={!scheduleReady || medicationBusy || pushBusy || listening}>
+            {medicationBusy ? 'Saving…' : 'Save schedule'}
           </button>
         </form>
 
@@ -569,7 +595,7 @@ function App() {
 
         {medication.phrase && (
           <p>
-            Saved: {medication.phrase} — {medication.time} daily
+            Saved: {medication.phrase} — {medication.time} daily (Eastern Time)
           </p>
         )}
       </section>
@@ -580,7 +606,7 @@ function App() {
         <button
           type="button"
           onClick={startReminder}
-          disabled={!medication.phrase}
+          disabled={!medication.phrase || pushBusy || medicationBusy}
         >
           开始提醒 / Start reminder
         </button>

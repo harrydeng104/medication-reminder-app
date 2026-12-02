@@ -17,10 +17,15 @@ On Windows PowerShell, use `npm.cmd` instead of `npm` if script execution policy
 blocks the npm PowerShell wrapper. The build command includes TypeScript checks.
 Preview serves an existing production build; it does not build it first.
 
-The application includes an unprotected medication setup form for one familiar
-Mandarin phrase and one daily time, saved locally under
-`medication-reminder.medication`. The time is stored only; notifications are not
-scheduled. The form displays the saved configuration and load/save errors.
+Medication setup stores one familiar Mandarin phrase and daily Eastern time in
+Supabase through the temporary credential-protected backend. Enter the test
+credential and enable notifications first; registration loads the schedule linked
+to that subscription. Save schedule updates the same record. Refreshing requires
+entering the credential and enabling notifications again to load the saved record.
+No medication configuration is read from or written to localStorage; previously
+saved local configuration is not migrated or deleted. The time is stored only;
+automatic reminders are not implemented. Manual reminder start remains available
+for speech testing. Full sign-in and caregiver-only permissions remain unfinished.
 
 It also provides a Simulate box opening button and a newest-first
 history for one box. It stores only timestamps in browser localStorage under
@@ -81,7 +86,20 @@ Only the function URL and public VAPID key are embedded in the app. The backend
 table, function, and secrets must be configured separately. Refreshing requires
 re-entering the credential and registering again, reusing the browser subscription.
 No sign-in, scheduling, reminder acknowledgement, or offline caching is included.
-End-to-end push delivery has not yet been verified.
+The owner verified registration, test-push delivery, and notification-tap opening
+on the phone; delivery while locked remains unverified.
+
+The full backend source is `supabase/functions/smart-service/index.ts`. Copy it
+into the Supabase dashboard function's `index.ts` and deploy before testing the
+new schedule flow; GitHub Pages deployment does not update Supabase functions.
+It adds `load-schedule` alongside `save-schedule`, registration, and test sending.
+The `medication_schedules` table must already exist with the schema discussed
+during setup and SELECT/INSERT/UPDATE grants for `service_role`. JWT verification
+remains off for this temporary function because it checks the test credential.
+This screen supports one enabled schedule per subscription and reports an error
+if multiple records exist, rather than arbitrarily editing one. Caregiver access
+from another device without registering it as a notification target is not yet
+implemented. Backend deployment and end-to-end schedule save/load are unverified.
 
 ### GitHub Pages
 
@@ -99,6 +117,6 @@ Local course materials in `course/` are excluded from Git.
 
 - [Product requirements](docs/requirements.md)
 - [Acceptance criteria](docs/acceptance-criteria.md)
-- [Stakeholder questions](docs/stakeholder-questions.md)
+- [Stakeholder review preparation](docs/stakeholder-review.md)
 - [Prototype scope](docs/prototype-plan.md)
 - [Milestone 1 stakeholder and assignment brief](course/milestone-1/brief.md)

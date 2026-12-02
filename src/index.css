@@ -3,17 +3,102 @@ body {
   font-family: sans-serif;
 }
 
-.caregiver-entry {
+.screen-header {
+  position: relative;
+  padding: 0 3rem;
+  text-align: center;
+}
+
+.primary-label {
   display: block;
+  font-weight: 700;
+}
+
+.secondary-label {
+  display: block;
+  margin-top: 0.3rem;
+  color: #595959;
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.settings-menu {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.settings-toggle {
+  min-width: 44px;
   min-height: 44px;
-  margin-top: 3rem;
-  padding: 0.5rem;
   border: 0;
   background: transparent;
-  color: #555;
+  color: #333;
+  font-size: 2rem;
+}
+
+.settings-options {
+  position: absolute;
+  right: 0;
+  z-index: 1;
+  width: min(17rem, calc(100vw - 2rem));
+  padding: 0.5rem;
+  box-sizing: border-box;
+  border: 1px solid #aaa;
+  border-radius: 0.5rem;
+  background: white;
+  box-shadow: 0 4px 12px #0002;
+}
+
+.settings-options button {
+  width: 100%;
+}
+
+#elder-panel {
+  max-width: 36rem;
+  margin: 2rem auto;
+  text-align: center;
+  font-size: 1.25rem;
+  line-height: 1.6;
+}
+
+#elder-panel button,
+.settings-options button,
+dialog button {
+  min-height: 48px;
+  margin: 0.3rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #777;
+  border-radius: 0.5rem;
+  background: white;
+  color: #222;
   font: inherit;
-  font-size: 0.875rem;
-  text-decoration: underline;
+  cursor: pointer;
+}
+
+#elder-panel button:disabled {
+  background: #eee;
+  color: #666;
+  cursor: default;
+}
+
+dialog {
+  max-width: 26rem;
+  width: calc(100% - 4rem);
+  padding: 1rem;
+  border: 1px solid #777;
+  border-radius: 0.75rem;
+  text-align: center;
+}
+
+dialog::backdrop {
+  background: #0006;
+}
+
+.confirmation-actions {
+  display: grid;
+  gap: 0.5rem;
 }
 
 .return-button {
@@ -30,8 +115,11 @@ body {
   font-size: 1.25rem;
 }
 
-.caregiver-entry:focus-visible,
-.return-button:focus-visible {
+.return-button .secondary-label {
+  color: #ddd;
+}
+
+button:focus-visible {
   outline: 3px solid #005fcc;
   outline-offset: 3px;
 }

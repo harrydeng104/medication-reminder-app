@@ -2,8 +2,10 @@
 
 ## Development
 
-The app defaults to the Reminder view. A smaller Caregiver settings entry below
-the elder controls requires confirmation before opening setup. A prominent Back
+The app defaults to the Reminder view. The corner ellipsis opens an option to
+enter Caregiver settings, followed by a bilingual confirmation dialog with
+Stay on reminder focused by default. Mandarin labels are centered and bold,
+with smaller English translations below. A prominent Back
 to reminder button returns in one action. Caregiver setup, notification testing,
 schedule editing, simulated openings, history, and transcript diagnostics are
 grouped in that view. View switches preserve form state and move keyboard focus

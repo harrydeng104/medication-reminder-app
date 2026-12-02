@@ -96,8 +96,41 @@ function loadHistory(): { timestamps: string[]; error: string } {
   }
 }
 
+function BilingualText({ text }: { text: string }) {
+  const [chinese, ...english] = text.split(' / ')
+  return <>
+    <span className="primary-label" lang="zh-CN">{chinese}</span>
+    {english.length > 0 && <span className="secondary-label" lang="en">{english.join(' / ')}</span>}
+  </>
+}
+
 function App() {
   const [activeTab, setActiveTab] = useState<'elder' | 'caregiver'>('elder')
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const settingsMenu = useRef<HTMLDivElement>(null)
+  const caregiverDialog = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    if (!settingsMenuOpen) return
+    function closeOnOutsideClick(event: PointerEvent) {
+      if (event.target instanceof Node && !settingsMenu.current?.contains(event.target)) {
+        setSettingsMenuOpen(false)
+      }
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setSettingsMenuOpen(false)
+        settingsButton.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [settingsMenuOpen])
 
   const [testCredential, setTestCredential] = useState('')
   const [subscriptionId, setSubscriptionId] = useState('')
@@ -375,9 +408,6 @@ function App() {
   }
 
   function switchTab(nextTab: 'elder' | 'caregiver') {
-    if (nextTab === 'caregiver' && !window.confirm('Open caregiver settings? This section is for setup and troubleshooting.')) {
-      return
-    }
     if (nextTab !== 'elder') {
       shouldEvaluateAnswer.current = false
       if (recognitionRef.current) stopListening()
@@ -517,9 +547,37 @@ function App() {
 
   return (
     <main>
+      <header className="screen-header">
       <h1 id="screen-heading" tabIndex={-1}>
-        {activeTab === 'elder' ? '用药提醒 / Reminder' : 'Caregiver settings'}
+        <BilingualText text={activeTab === 'elder' ? '用药提醒 / Reminder' : '照护者设置 / Caregiver settings'} />
       </h1>
+      {activeTab === 'elder' && <div className="settings-menu" ref={settingsMenu}>
+        <button ref={settingsButton} className="settings-toggle" type="button"
+          aria-label="更多选项 / More options" aria-expanded={settingsMenuOpen}
+          aria-controls="settings-options" onClick={() => setSettingsMenuOpen(!settingsMenuOpen)}>
+          <span aria-hidden="true">⋯</span>
+        </button>
+        {settingsMenuOpen && <div id="settings-options" className="settings-options">
+          <button type="button" onClick={() => {
+            setSettingsMenuOpen(false)
+            caregiverDialog.current?.showModal()
+          }}><BilingualText text="打开照护者设置 / Open caregiver settings" /></button>
+        </div>}
+      </div>}
+      </header>
+
+      <dialog ref={caregiverDialog} aria-labelledby="caregiver-confirm-title"
+        onClose={() => settingsButton.current?.focus()}>
+        <h2 id="caregiver-confirm-title"><BilingualText text="进入照护者设置？ / Open caregiver settings?" /></h2>
+        <p><BilingualText text="此处用于设置和排查问题。 / This section is for setup and troubleshooting." /></p>
+        <form method="dialog" className="confirmation-actions">
+          <button autoFocus type="submit"><BilingualText text="留在提醒页面 / Stay on reminder" /></button>
+          <button type="button" onClick={() => {
+            caregiverDialog.current?.close()
+            switchTab('caregiver')
+          }}><BilingualText text="进入设置 / Open settings" /></button>
+        </form>
+      </dialog>
 
       <div id="elder-panel" hidden={activeTab !== 'elder'}>
       <section aria-label="Reminder interaction">
@@ -529,57 +587,51 @@ function App() {
           onClick={startReminder}
           disabled={!medication.phrase || pushBusy || medicationBusy}
         >
-          开始提醒 / Start reminder
+          <BilingualText text="开始提醒 / Start reminder" />
         </button>
 
         {reminderStarted && (
           <>
-            <p lang="zh-CN" role="status">
-              {spokenText}
-            </p>
-            <p lang="en">
-              {spokenEnglish}
+            <p role="status">
+              <BilingualText text={`${spokenText} / ${spokenEnglish}`} />
             </p>
 
             <button type="button" onClick={() => speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?')}>
-              重复提醒 / Repeat prompt
+              <BilingualText text="重复提醒 / Repeat prompt" />
             </button>
 
             {' '}
 
             <button type="button" onClick={showAnswer}>
-              查看答案 / Show answer
+              <BilingualText text="查看答案 / Show answer" />
             </button>
 
             <p>
               <button type="button" onClick={startListening} disabled={listening}>
-                开始回答 / Answer aloud
+                <BilingualText text="开始回答 / Answer aloud" />
               </button>
               {' '}
               <button type="button" onClick={stopListening} disabled={!listening}>
-                说完了 / Done speaking
+                <BilingualText text="说完了 / Done speaking" />
               </button>
             </p>
 
             <p role="status">
               {listening && '● '}
-              {listeningStatus}
+              <BilingualText text={listeningStatus} />
             </p>
-            {recognitionError && <p role="alert">{recognitionError}</p>}
-            {answerFeedback && <p role="status">{answerFeedback}</p>}
+            {recognitionError && <p role="alert"><BilingualText text={recognitionError} /></p>}
+            {answerFeedback && <p role="status"><BilingualText text={answerFeedback} /></p>}
           </>
         )}
 
-        {speechError && <p role="alert">{speechError}</p>}
+        {speechError && <p role="alert"><BilingualText text={speechError} /></p>}
       </section>
-      <button className="caregiver-entry" type="button" onClick={() => switchTab('caregiver')}>
-        Caregiver settings
-      </button>
       </div>
 
       <div id="caregiver-panel" hidden={activeTab !== 'caregiver'}>
       <button id="back-to-reminder" className="return-button" type="button" onClick={() => switchTab('elder')}>
-        返回提醒 / Back to reminder
+        <BilingualText text="返回提醒 / Back to reminder" />
       </button>
       {!medication.phrase && <p>Medication setup is not loaded. Enter the test credential and enable notifications below.</p>}
       <details>

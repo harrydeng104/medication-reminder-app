@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2'
+﻿import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
 
 function secret(name: string) {
@@ -35,10 +35,6 @@ Deno.serve(async (request) => {
     return new Response(null, { status: 204, headers })
   }
   if (request.method !== 'POST') return reply({ error: 'Method not allowed' }, 405)
-  if (request.headers.get('x-test-credential') !== testCredential) {
-    return reply({ error: 'Unauthorized' }, 401)
-  }
-
   let body
   try {
     body = await request.json()
@@ -50,6 +46,43 @@ Deno.serve(async (request) => {
   }
 
   try {
+    // This token authorizes acknowledging one occurrence only, not reading data
+    // or sending notifications. It travels in the encrypted push payload.
+    if (body.action === 'acknowledge') {
+      if (
+        typeof body.occurrenceId !== 'string' || !uuidPattern.test(body.occurrenceId) ||
+        typeof body.token !== 'string' || !uuidPattern.test(body.token)
+      ) return reply({ error: 'Invalid acknowledgement' }, 400)
+
+      const { data: occurrence, error: lookupError } = await database
+        .from('reminder_occurrences')
+        .select('id')
+        .eq('id', body.occurrenceId)
+        .eq('acknowledgement_token', body.token)
+        .maybeSingle()
+      if (lookupError) throw lookupError
+      if (!occurrence) return reply({ error: 'Invalid acknowledgement' }, 404)
+
+      const { error: acknowledgeError } = await database
+        .from('reminder_occurrences')
+        .update({ acknowledged_at: new Date().toISOString() })
+        .eq('id', occurrence.id)
+        .is('acknowledged_at', null)
+      if (acknowledgeError) throw acknowledgeError
+
+      const { error: skipError } = await database
+        .from('reminder_occurrences')
+        .update({ followup_status: 'skipped' })
+        .eq('id', occurrence.id)
+        .eq('followup_status', 'pending')
+      if (skipError) throw skipError
+      return reply({ acknowledged: true })
+    }
+
+    if (request.headers.get('x-test-credential') !== testCredential) {
+      return reply({ error: 'Unauthorized' }, 401)
+    }
+
     if (body.action === 'register') {
       const subscription = body.subscription
       if (
@@ -128,6 +161,161 @@ Deno.serve(async (request) => {
       }, { onConflict: 'id' }).select('id').single()
       if (error) throw error
       return reply({ scheduleId: data.id })
+    }
+
+    if (body.action === 'send-due-reminders') {
+      const { data: schedules, error } = await database
+        .from('medication_schedules')
+        .select('id, reminder_time, subscription_id')
+        .eq('enabled', true)
+
+      if (error) throw error
+
+      const eastern = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      })
+
+      function localTime(date: Date) {
+        const parts = eastern.formatToParts(date)
+        const value = (type: string) =>
+          parts.find((part) => part.type === type)?.value
+        return {
+          date: `${value('year')}-${value('month')}-${value('day')}`,
+          time: `${value('hour')}:${value('minute')}`,
+        }
+      }
+
+      const currentMinute = Math.floor(Date.now() / 60_000) * 60_000
+      let accepted = 0
+      let failed = 0
+
+      for (const schedule of schedules) {
+        for (let minutesAgo = 4; minutesAgo >= 0; minutesAgo--) {
+          const due = new Date(currentMinute - minutesAgo * 60_000)
+          const local = localTime(due)
+          if (local.time !== schedule.reminder_time.slice(0, 5)) continue
+
+          // Send only at the first occurrence of an autumn repeated local time.
+          const earlier = localTime(new Date(due.getTime() - 3_600_000))
+          if (earlier.date === local.date && earlier.time === local.time) continue
+
+          const { data: occurrence, error: claimError } = await database
+            .from('reminder_occurrences')
+            .upsert({
+              schedule_id: schedule.id,
+              scheduled_for: due.toISOString(),
+              status: 'sending',
+            }, {
+              onConflict: 'schedule_id,scheduled_for',
+              ignoreDuplicates: true,
+            })
+            .select('id, acknowledgement_token')
+            .maybeSingle()
+
+          if (claimError) throw claimError
+          if (!occurrence) continue
+
+          try {
+            const { data: destination, error: destinationError } = await database
+              .from('push_subscriptions')
+              .select('subscription')
+              .eq('id', schedule.subscription_id)
+              .single()
+            if (destinationError) throw destinationError
+
+            await webpush.sendNotification(destination.subscription, JSON.stringify({
+              occurrenceId: occurrence.id,
+              token: occurrence.acknowledgement_token,
+            }), {
+              TTL: 60,
+              timeout: 10_000,
+            })
+          } catch {
+            const { error: updateError } = await database
+              .from('reminder_occurrences')
+              .update({ status: 'failed' })
+              .eq('id', occurrence.id)
+            if (updateError) throw updateError
+            failed++
+            continue
+          }
+
+          const { error: updateError } = await database
+            .from('reminder_occurrences')
+            .update({ status: 'accepted', accepted_at: new Date().toISOString() })
+            .eq('id', occurrence.id)
+          if (updateError) throw updateError
+          accepted++
+        }
+      }
+
+      // Follow-ups use the same occurrence/token as the initial reminder.
+      // Only recent due follow-ups are sent, avoiding stale notifications.
+      const now = Date.now()
+      const { data: followups, error: followupError } = await database
+        .from('reminder_occurrences')
+        .select('id, schedule_id, acknowledgement_token')
+        .eq('status', 'accepted')
+        .eq('followup_status', 'pending')
+        .is('acknowledged_at', null)
+        .lte('scheduled_for', new Date(now - 10 * 60_000).toISOString())
+        .gte('scheduled_for', new Date(now - 15 * 60_000).toISOString())
+      if (followupError) throw followupError
+
+      let followupAccepted = 0
+      let followupFailed = 0
+      for (const followup of followups) {
+        const schedule = schedules.find((entry) => entry.id === followup.schedule_id)
+        if (!schedule) {
+          const { error: skipError } = await database.from('reminder_occurrences')
+            .update({ followup_status: 'skipped' })
+            .eq('id', followup.id).eq('followup_status', 'pending')
+          if (skipError) throw skipError
+          continue
+        }
+
+        // The conditional update lets only one concurrent run claim the send.
+        const { data: claimed, error: claimError } = await database
+          .from('reminder_occurrences')
+          .update({ followup_status: 'sending' })
+          .eq('id', followup.id)
+          .eq('followup_status', 'pending')
+          .is('acknowledged_at', null)
+          .select('id')
+          .maybeSingle()
+        if (claimError) throw claimError
+        if (!claimed) continue
+
+        try {
+          const { data: destination, error: destinationError } = await database
+            .from('push_subscriptions').select('subscription')
+            .eq('id', schedule.subscription_id).single()
+          if (destinationError) throw destinationError
+          await webpush.sendNotification(destination.subscription, JSON.stringify({
+            occurrenceId: followup.id,
+            token: followup.acknowledgement_token,
+          }), { TTL: 60, timeout: 10_000 })
+        } catch {
+          const { error: updateError } = await database.from('reminder_occurrences')
+            .update({ followup_status: 'failed' }).eq('id', followup.id)
+          if (updateError) throw updateError
+          followupFailed++
+          continue
+        }
+        const { error: updateError } = await database.from('reminder_occurrences')
+          .update({ followup_status: 'accepted', followup_accepted_at: new Date().toISOString() })
+          .eq('id', followup.id)
+        if (updateError) throw updateError
+        followupAccepted++
+      }
+
+      return reply({ accepted, failed, followupAccepted, followupFailed })
     }
 
     return reply({ error: 'Unknown action' }, 400)

@@ -23,8 +23,9 @@ credential and enable notifications first; registration loads the schedule linke
 to that subscription. Save schedule updates the same record. Refreshing requires
 entering the credential and enabling notifications again to load the saved record.
 No medication configuration is read from or written to localStorage; previously
-saved local configuration is not migrated or deleted. The time is stored only;
-automatic reminders are not implemented. Manual reminder start remains available
+saved local configuration is not migrated or deleted. Supabase Cron sends due reminders;
+the owner has verified initial scheduled delivery with the screen off/phone locked.
+Manual reminder start remains available
 for speech testing. Full sign-in and caregiver-only permissions remain unfinished.
 
 It also provides a Simulate box opening button and a newest-first
@@ -85,21 +86,57 @@ permission and registers the installation through the configured Supabase
 Only the function URL and public VAPID key are embedded in the app. The backend
 table, function, and secrets must be configured separately. Refreshing requires
 re-entering the credential and registering again, reusing the browser subscription.
-No sign-in, scheduling, reminder acknowledgement, or offline caching is included.
+Sign-in and offline caching are not included. Scheduling is configured separately
+in Supabase Cron; the prepared acknowledgement/follow-up update below requires
+both backend and worker deployment.
 The owner verified registration, test-push delivery, and notification-tap opening
-on the phone; delivery while locked remains unverified.
+on the phone, and reports scheduled delivery with the screen off/phone locked.
 
 The full backend source is `supabase/functions/smart-service/index.ts`. Copy it
 into the Supabase dashboard function's `index.ts` and deploy before testing the
 new schedule flow; GitHub Pages deployment does not update Supabase functions.
 It adds `load-schedule` alongside `save-schedule`, registration, and test sending.
+The prepared `send-due-reminders` action checks all enabled schedules for the
+current and previous four whole minutes in Eastern Time. It claims each occurrence
+using the unique `(schedule_id, scheduled_for)` constraint before sending, then
+records push-service acceptance or failure. It requires `reminder_occurrences`
+with the schema discussed during setup and SELECT/INSERT/UPDATE grants for
+`service_role`. The owner reports deploying and scheduling the initial-reminder
+action. It skips reminders outside the lookback
+window and nonexistent spring DST times; repeated autumn times send only once.
+Failed/uncertain sends are not automatically retried. Interrupted runs can leave
+`sending` records; these require investigation. Acceptance is not proof of device
+delivery. A schedule created or edited within the lookback window can send for
+that recent time. Enabling cron will activate all enabled schedules, including
+test schedules. The temporary credential also authorizes this action.
+
+The acknowledgement/follow-up revision requires the added
+`acknowledged_at`, `acknowledgement_token`, `followup_status`, and
+`followup_accepted_at` occurrence columns. Scheduled pushes carry an
+occurrence-scoped token in the encrypted payload; visible text stays generic.
+The worker posts acknowledgement when a notification is tapped, without the
+caregiver test credential. This records notification opening, not completion of
+speech or medication intake. The scheduler conditionally claims one follow-up
+10 minutes after the scheduled occurrence, with a five-minute catch-up window.
+Acknowledged occurrences and disabled schedules suppress pending follow-ups.
+Opening either notification acknowledges the same occurrence. Test pushes have
+no occurrence and do not acknowledge anything. No third send is scheduled.
+
+Offline/failed acknowledgement is not queued for later retry, so a follow-up may
+still arrive. An already claimed/in-transit follow-up cannot reliably be canceled.
+Failed/interrupted follow-ups are not automatically retried; inspect occurrence
+status when investigating failures. Deploy the backend from this repository to
+Supabase, then deploy the worker via GitHub Pages. Close/reopen the installed app
+to allow the updated worker to activate before testing with newly scheduled
+notifications; older notifications have no acknowledgement token. This revision
+has been deployed to Supabase by the owner; the worker requires Pages deployment and on-device verification.
 The `medication_schedules` table must already exist with the schema discussed
 during setup and SELECT/INSERT/UPDATE grants for `service_role`. JWT verification
 remains off for this temporary function because it checks the test credential.
 This screen supports one enabled schedule per subscription and reports an error
 if multiple records exist, rather than arbitrarily editing one. Caregiver access
 from another device without registering it as a notification target is not yet
-implemented. The owner reports deploying the backend; end-to-end schedule save/load remains unverified.
+implemented. The owner verified schedule save/load and the stored database row.
 
 ### GitHub Pages
 

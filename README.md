@@ -88,7 +88,18 @@ icons are included yet.
 
 The app registers `public/sw.js` to receive push messages and display a
 generic bilingual reminder. Tapping a notification focuses an existing app
-window or opens the app. Service workers require HTTPS or a trusted localhost
+window or opens the app. On a tap, the worker sends the existing window an
+`open-reminder` message, or opens a new window with `?reminder=1`. React consumes
+the flag, closes caregiver settings, and attempts the spoken reminder once its
+schedule is loaded. Receiving a push alone does not change the screen or speak.
+This also applies to manual test-notification taps. The flag contains no secrets;
+acknowledgement still happens separately in the worker. The app currently uses
+the device's current single schedule, not a historical schedule snapshot.
+iOS may block automatic speech; the visible prompt and Start reminder button
+remain available. Automatic microphone input is not included in this revision.
+If the schedule cannot load, automatic playback waits; caregiver setup or reload
+is needed to recover. No offline schedule copy is used.
+Service workers require HTTPS or a trusted localhost
 environment. The owner has verified Home Screen launching on the test phone.
 
 The temporary caregiver-facing Notification setup and testing section accepts

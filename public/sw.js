@@ -61,9 +61,12 @@ self.addEventListener('notificationclick', (event) => {
       })
 
       if (existingWindow) {
+        existingWindow.postMessage({ type: 'open-reminder' })
         await existingWindow.focus()
       } else {
-        await self.clients.openWindow(appUrl)
+        const reminderUrl = new URL(appUrl)
+        reminderUrl.searchParams.set('reminder', '1')
+        await self.clients.openWindow(reminderUrl.href)
       }
     })()]),
   )

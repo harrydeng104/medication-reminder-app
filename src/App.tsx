@@ -107,6 +107,9 @@ function BilingualText({ text }: { text: string }) {
 
 function App() {
   const [activeTab, setActiveTab] = useState<'elder' | 'caregiver'>('elder')
+  const [notificationPending, setNotificationPending] = useState(() =>
+    typeof window !== 'undefined' && new URL(window.location.href).searchParams.get('reminder') === '1')
+  const pendingReminder = useRef(notificationPending)
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false)
   const settingsButton = useRef<HTMLButtonElement>(null)
   const settingsMenu = useRef<HTMLDivElement>(null)
@@ -493,6 +496,8 @@ function App() {
   }
 
   function startReminder() {
+    pendingReminder.current = false
+    setNotificationPending(false)
     incorrectAttempts.current = 0
     setTranscript('')
     setAnswerFeedback('')
@@ -500,6 +505,39 @@ function App() {
     setReminderStarted(true)
     speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?')
   }
+
+  const openNotificationReminder = useEffectEvent(() => {
+    caregiverDialog.current?.close()
+    setSettingsMenuOpen(false)
+    switchTab('elder')
+    pendingReminder.current = true
+    setNotificationPending(true)
+  })
+
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('reminder') === '1') {
+      url.searchParams.delete('reminder')
+      window.history.replaceState(window.history.state, '', url)
+    }
+    if (!('serviceWorker' in navigator)) return
+    function onNotificationMessage(event: MessageEvent) {
+      if (event.data?.type === 'open-reminder') openNotificationReminder()
+    }
+    navigator.serviceWorker.addEventListener('message', onNotificationMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onNotificationMessage)
+  }, [])
+
+  const playPendingReminder = useEffectEvent(() => {
+    // Consume before speaking so rerenders cannot restart the same request.
+    if (pendingReminder.current) startReminder()
+  })
+
+  useEffect(() => {
+    if (notificationPending && scheduleReady && medication.phrase && !pushBusy && !medicationBusy) {
+      playPendingReminder()
+    }
+  }, [notificationPending, scheduleReady, medication.phrase, pushBusy, medicationBusy])
 
   function showAnswer() {
     incorrectAttempts.current = 0

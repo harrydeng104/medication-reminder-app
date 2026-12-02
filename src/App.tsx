@@ -97,6 +97,8 @@ function loadHistory(): { timestamps: string[]; error: string } {
 }
 
 function App() {
+  const [activeTab, setActiveTab] = useState<'elder' | 'caregiver'>('elder')
+
   const [testCredential, setTestCredential] = useState('')
   const [subscriptionId, setSubscriptionId] = useState('')
   const [pushStatus, setPushStatus] = useState('')
@@ -372,6 +374,29 @@ function App() {
     finishListeningRef.current?.('回答已结束。 / Answer finished.')
   }
 
+  function switchTab(nextTab: 'elder' | 'caregiver') {
+    if (nextTab !== 'elder') {
+      shouldEvaluateAnswer.current = false
+      if (recognitionRef.current) stopListening()
+      window.speechSynthesis?.cancel()
+    }
+    setActiveTab(nextTab)
+  }
+
+  function handleTabKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    const order = ['elder', 'caregiver'] as const
+    const index = order.indexOf(activeTab)
+    let nextTab: typeof activeTab
+    if (event.key === 'ArrowRight') nextTab = order[(index + 1) % order.length]
+    else if (event.key === 'ArrowLeft') nextTab = order[(index + order.length - 1) % order.length]
+    else if (event.key === 'Home') nextTab = 'elder'
+    else if (event.key === 'End') nextTab = 'caregiver'
+    else return
+    event.preventDefault()
+    switchTab(nextTab)
+    document.getElementById(`${nextTab}-tab`)?.focus()
+  }
+
   const reminderPrompt = '现在该吃药了。你记得该吃什么药吗？'
 
   function speak(text: string, english: string) {
@@ -474,7 +499,7 @@ function App() {
       }
       setMedication(nextMedication)
       setMedicationError('')
-      setMedicationMessage('Schedule saved to Supabase. Automatic reminders are not active yet.')
+      setMedicationMessage('Schedule saved to Supabase.')
     } catch (error) {
       setMedicationError(error instanceof Error ? error.message : 'Schedule could not be saved. Please try again.')
       setMedicationMessage('')
@@ -502,6 +527,94 @@ function App() {
     <main>
       <h1>Medication Reminder</h1>
 
+      <div className="role-tabs" role="tablist" aria-label="App sections" onKeyDown={handleTabKey}>
+        <button
+          id="elder-tab"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'elder'}
+          aria-controls="elder-panel"
+          tabIndex={activeTab === 'elder' ? 0 : -1}
+          onClick={() => switchTab('elder')}
+        >
+          ???? / Reminder
+        </button>
+        <button
+          id="caregiver-tab"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'caregiver'}
+          aria-controls="caregiver-panel"
+          tabIndex={activeTab === 'caregiver' ? 0 : -1}
+          onClick={() => switchTab('caregiver')}
+        >
+          Caregiver
+        </button>
+      </div>
+
+      <div id="elder-panel" role="tabpanel" aria-labelledby="elder-tab" hidden={activeTab !== 'elder'} tabIndex={0}>
+      <section aria-labelledby="reminder-heading">
+        <h2 id="reminder-heading">用药提醒 / Reminder</h2>
+
+        <button
+          type="button"
+          onClick={startReminder}
+          disabled={!medication.phrase || pushBusy || medicationBusy}
+        >
+          开始提醒 / Start reminder
+        </button>
+
+        {!medication.phrase && <p>请联系照护者完成设置。 / Ask your caregiver to complete setup.</p>}
+
+        {reminderStarted && (
+          <>
+            <p lang="zh-CN" role="status">
+              {spokenText}
+            </p>
+            <p lang="en">
+              {spokenEnglish}
+            </p>
+
+            <button type="button" onClick={() => speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?')}>
+              重复提醒 / Repeat prompt
+            </button>
+
+            {' '}
+
+            <button type="button" onClick={showAnswer}>
+              查看答案 / Show answer
+            </button>
+
+            <p>
+              <button type="button" onClick={startListening} disabled={listening}>
+                开始回答 / Answer aloud
+              </button>
+              {' '}
+              <button type="button" onClick={stopListening} disabled={!listening}>
+                说完了 / Done speaking
+              </button>
+            </p>
+
+            <p role="status">
+              {listening && '● '}
+              {listeningStatus}
+            </p>
+            {transcript && (
+              <p role="status">
+                识别结果 / Recognized: <span lang="zh-CN">{transcript}</span>
+              </p>
+            )}
+            {recognitionError && <p role="alert">{recognitionError}</p>}
+            {answerFeedback && <p role="status">{answerFeedback}</p>}
+          </>
+        )}
+
+        {speechError && <p role="alert">{speechError}</p>}
+      </section>
+
+      </div>
+
+      <div id="caregiver-panel" role="tabpanel" aria-labelledby="caregiver-tab" hidden={activeTab !== 'caregiver'} tabIndex={0}>
       <section aria-labelledby="push-heading">
         <h2 id="push-heading">Notification setup and testing</h2>
         <p>
@@ -548,7 +661,7 @@ function App() {
 
       <section aria-labelledby="medication-heading">
         <h2 id="medication-heading">Medication setup</h2>
-        <p>Enable notifications above to load this device's saved schedule. Times use Eastern Time. Saving does not activate automatic reminders yet.</p>
+        <p>Enable notifications above to load this device's saved schedule. Times use Eastern Time.</p>
 
         <form onSubmit={saveMedication}>
           <p>
@@ -600,65 +713,6 @@ function App() {
         )}
       </section>
 
-      <section aria-labelledby="reminder-heading">
-        <h2 id="reminder-heading">用药提醒 / Reminder</h2>
-
-        <button
-          type="button"
-          onClick={startReminder}
-          disabled={!medication.phrase || pushBusy || medicationBusy}
-        >
-          开始提醒 / Start reminder
-        </button>
-
-        {!medication.phrase && <p>请先保存药品名称。 / Save a medication phrase first.</p>}
-
-        {reminderStarted && (
-          <>
-            <p lang="zh-CN" role="status">
-              {spokenText}
-            </p>
-            <p lang="en">
-              {spokenEnglish}
-            </p>
-
-            <button type="button" onClick={() => speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?')}>
-              重复提醒 / Repeat prompt
-            </button>
-
-            {' '}
-
-            <button type="button" onClick={showAnswer}>
-              查看答案 / Show answer
-            </button>
-
-            <p>
-              <button type="button" onClick={startListening} disabled={listening}>
-                开始回答 / Answer aloud
-              </button>
-              {' '}
-              <button type="button" onClick={stopListening} disabled={!listening}>
-                说完了 / Done speaking
-              </button>
-            </p>
-
-            <p role="status">
-              {listening && '● '}
-              {listeningStatus}
-            </p>
-            {transcript && (
-              <p role="status">
-                识别结果 / Recognized: <span lang="zh-CN">{transcript}</span>
-              </p>
-            )}
-            {recognitionError && <p role="alert">{recognitionError}</p>}
-            {answerFeedback && <p role="status">{answerFeedback}</p>}
-          </>
-        )}
-
-        {speechError && <p role="alert">{speechError}</p>}
-      </section>
-
       <button
         type="button"
         onClick={simulateOpening}
@@ -684,6 +738,7 @@ function App() {
           ))}
         </ul>
       )}
+      </div>
     </main>
   )
 }

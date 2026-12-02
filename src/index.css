@@ -2,3 +2,30 @@
   margin: 1rem;
   font-family: sans-serif;
 }
+
+.role-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.role-tabs button {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  border: 1px solid #666;
+  border-radius: 0.25rem;
+  background: white;
+  color: #222;
+}
+
+.role-tabs button[aria-selected='true'] {
+  background: #222;
+  color: white;
+}
+
+.role-tabs button:focus-visible {
+  outline: 3px solid #005fcc;
+  outline-offset: 3px;
+}

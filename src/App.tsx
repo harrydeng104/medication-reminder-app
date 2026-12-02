@@ -2,6 +2,18 @@
 
 const STORAGE_KEY = 'medication-reminder.openings'
 
+const PUSH_FUNCTION_URL =
+  'https://voxxmruxqcufldsijgwh.supabase.co/functions/v1/smart-service'
+
+const VAPID_PUBLIC_KEY =
+  'BNiRn9Gpt3fXmj7rull-M81233IIyabRkcZVJ3B5MJ_ftiw85A81ycWDOTmYEcJ3XrVffyIfLUV9eq7m9EsDGS4'
+
+function applicationServerKey(value: string) {
+  const padded = value.padEnd(Math.ceil(value.length / 4) * 4, '=')
+  const decoded = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
+  return Uint8Array.from(decoded, (character) => character.charCodeAt(0))
+}
+
 type RecognitionResultEvent = {
   results: {
     length: number
@@ -119,6 +131,90 @@ function loadHistory(): { timestamps: string[]; error: string } {
 }
 
 function App() {
+  const [testCredential, setTestCredential] = useState('')
+  const [subscriptionId, setSubscriptionId] = useState('')
+  const [pushStatus, setPushStatus] = useState('')
+  const [pushBusy, setPushBusy] = useState(false)
+
+  async function callPushFunction(body: object) {
+    const response = await fetch(PUSH_FUNCTION_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-test-credential': testCredential,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    })
+    const result = await response.json()
+    if (!response.ok) {
+      throw new Error(result.error ?? `Request failed (${response.status})`)
+    }
+    return result
+  }
+
+  async function enableNotifications() {
+    setPushBusy(true)
+    setPushStatus('')
+    try {
+      if (
+        !('Notification' in window) ||
+        !('serviceWorker' in navigator) ||
+        !('PushManager' in window)
+      ) {
+        throw new Error(
+          'Push notifications are unavailable. On iPhone/iPad, open the app from the Home Screen.',
+        )
+      }
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') {
+        throw new Error('Notification permission was not granted.')
+      }
+      const registration = await navigator.serviceWorker.getRegistration(
+        import.meta.env.BASE_URL,
+      )
+      if (!registration?.active) {
+        throw new Error('Notification service is not ready. Refresh and try again.')
+      }
+      const subscription =
+        (await registration.pushManager.getSubscription()) ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: applicationServerKey(VAPID_PUBLIC_KEY),
+        }))
+      const result = await callPushFunction({
+        action: 'register',
+        subscription: subscription.toJSON(),
+      })
+      if (typeof result.subscriptionId !== 'string') {
+        throw new Error('Invalid registration response.')
+      }
+      setSubscriptionId(result.subscriptionId)
+      setPushStatus('Notifications enabled.')
+    } catch (error) {
+      setPushStatus(
+        error instanceof Error ? error.message : 'Registration failed. Please try again.',
+      )
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function sendTestNotification() {
+    setPushBusy(true)
+    setPushStatus('')
+    try {
+      await callPushFunction({ action: 'send', subscriptionId })
+      setPushStatus('Push service accepted the request. Check your notifications.')
+    } catch (error) {
+      setPushStatus(
+        error instanceof Error ? error.message : 'Sending failed. Please try again.',
+      )
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
   const [initialMedication] = useState(loadMedication)
   const [medication, setMedication] = useState(initialMedication.medication)
   const [phrase, setPhrase] = useState(initialMedication.medication.phrase)
@@ -389,6 +485,43 @@ function App() {
   return (
     <main>
       <h1>Medication Reminder</h1>
+
+      <section aria-labelledby="push-heading">
+        <h2 id="push-heading">Notification setup and testing</h2>
+        <p>
+          <label>
+            Test credential
+            <br />
+            <input
+              type="password"
+              value={testCredential}
+              autoComplete="off"
+              onChange={(event) => {
+                setTestCredential(event.target.value)
+                setSubscriptionId('')
+                setPushStatus('')
+              }}
+              disabled={pushBusy}
+            />
+          </label>
+        </p>
+        <button
+          type="button"
+          onClick={enableNotifications}
+          disabled={pushBusy || !testCredential}
+        >
+          Enable notifications
+        </button>
+        {' '}
+        <button
+          type="button"
+          onClick={sendTestNotification}
+          disabled={pushBusy || !subscriptionId || !testCredential}
+        >
+          Send test notification
+        </button>
+        <p role="status">{pushBusy ? 'Working…' : pushStatus}</p>
+      </section>
 
       <section aria-labelledby="medication-heading">
         <h2 id="medication-heading">Medication setup</h2>

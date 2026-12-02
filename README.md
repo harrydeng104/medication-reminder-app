@@ -61,6 +61,30 @@ Formatting tooling has not been configured yet.
 
 ## Deployment
 
+### Home Screen web app and notification foundation
+
+On iPhone/iPad, open the deployed site in Safari, select Share → Add to Home
+Screen, enable Open as Web App, then select Add. Launch it from the Home Screen.
+The manifest supplies the app name, scope, and standalone display; no custom
+icons are included yet.
+
+The app registers `public/sw.js` to receive push messages and display a
+generic bilingual reminder. Tapping a notification focuses an existing app
+window or opens the app. Service workers require HTTPS or a trusted localhost
+environment. The owner has verified Home Screen launching on the test phone.
+
+The temporary caregiver-facing Notification setup and testing section accepts
+the private test credential in memory only. Enable notifications requests
+permission and registers the installation through the configured Supabase
+`smart-service` function; Send test notification requests a generic test push.
+Only the function URL and public VAPID key are embedded in the app. The backend
+table, function, and secrets must be configured separately. Refreshing requires
+re-entering the credential and registering again, reusing the browser subscription.
+No sign-in, scheduling, reminder acknowledgement, or offline caching is included.
+End-to-end push delivery has not yet been verified.
+
+### GitHub Pages
+
 GitHub Pages configuration is prepared in `.github/workflows/deploy.yml`.
 Enable Settings → Pages → GitHub Actions, then push to `main` or manually run
 the workflow. It installs dependencies, lints, builds, and publishes only `dist/`.
@@ -75,6 +99,6 @@ Local course materials in `course/` are excluded from Git.
 
 - [Product requirements](docs/requirements.md)
 - [Acceptance criteria](docs/acceptance-criteria.md)
-- [Stakeholder questions](docs/stakeholder-questions.md)
+- [Stakeholder review preparation](docs/stakeholder-review.md)
 - [Prototype scope](docs/prototype-plan.md)
 - [Milestone 1 stakeholder and assignment brief](course/milestone-1/brief.md)

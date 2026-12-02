@@ -96,8 +96,13 @@ the private test credential in memory only. Enable notifications requests
 permission and registers the installation through the configured Supabase
 `smart-service` function; Send test notification requests a generic test push.
 Only the function URL and public VAPID key are embedded in the app. The backend
-table, function, and secrets must be configured separately. Refreshing requires
-re-entering the credential and registering again, reusing the browser subscription.
+table, function, and secrets must be configured separately. During caregiver
+registration, the app saves the device ID and its read-only token in localStorage.
+On reopening, it uses these to load that device's current schedule automatically.
+The caregiver credential remains in memory and is still required for edits,
+registration, and test pushes. Clearing browser storage requires setup again.
+Offline restoration is not supported; failed loads leave Start reminder disabled
+and show details in caregiver settings. Reload to retry.
 Sign-in and offline caching are not included. Scheduling is configured separately
 in Supabase Cron; the prepared acknowledgement/follow-up update below requires
 both backend and worker deployment.
@@ -107,6 +112,14 @@ on the phone, and reports scheduled delivery with the screen off/phone locked.
 The full backend source is `supabase/functions/smart-service/index.ts`. Copy it
 into the Supabase dashboard function's `index.ts` and deploy before testing the
 new schedule flow; GitHub Pages deployment does not update Supabase functions.
+Before deploying this revision, run `supabase/device-access.sql` once in the
+Supabase SQL editor. Then deploy the function, deploy the frontend, and perform
+caregiver registration once on each existing installation to save its read token.
+The `load-device-schedule` action permits reading only the matching device's
+enabled schedule; it cannot edit schedules, register devices, or send pushes.
+Treat the saved token as a password for schedule viewing. To revoke it, change
+that row's `read_token` in Supabase; the device will need setup again. No token
+is placed in notification URLs or logs. Full user sign-in remains unfinished.
 It adds `load-schedule` alongside `save-schedule`, registration, and test sending.
 The prepared `send-due-reminders` action checks all enabled schedules for the
 current and previous four whole minutes in Eastern Time. It claims each occurrence

@@ -79,6 +79,28 @@ Deno.serve(async (request) => {
       return reply({ acknowledged: true })
     }
 
+    if (body.action === 'load-device-schedule') {
+      if (
+        typeof body.subscriptionId !== 'string' || !uuidPattern.test(body.subscriptionId) ||
+        typeof body.readToken !== 'string' || !uuidPattern.test(body.readToken)
+      ) return reply({ error: 'Invalid device credentials' }, 400)
+
+      const { data: device, error: deviceError } = await database
+        .from('push_subscriptions').select('id')
+        .eq('id', body.subscriptionId).eq('read_token', body.readToken).maybeSingle()
+      if (deviceError) throw deviceError
+      if (!device) return reply({ error: 'Unauthorized' }, 401)
+
+      const { data, error } = await database.from('medication_schedules')
+        .select('id, medication_phrase, reminder_time, time_zone')
+        .eq('subscription_id', device.id).eq('enabled', true).limit(2)
+      if (error) throw error
+      if (data.length > 1) {
+        return reply({ error: 'Multiple schedules exist for this device; this screen currently supports one.' }, 409)
+      }
+      return reply({ schedule: data[0] ?? null })
+    }
+
     if (request.headers.get('x-test-credential') !== testCredential) {
       return reply({ error: 'Unauthorized' }, 401)
     }
@@ -111,9 +133,9 @@ Deno.serve(async (request) => {
 
       const { data, error } = await database.from('push_subscriptions')
         .upsert({ endpoint: subscription.endpoint, subscription }, { onConflict: 'endpoint' })
-        .select('id').single()
+        .select('id, read_token').single()
       if (error) throw error
-      return reply({ subscriptionId: data.id })
+      return reply({ subscriptionId: data.id, readToken: data.read_token })
     }
 
     if (body.action === 'send') {

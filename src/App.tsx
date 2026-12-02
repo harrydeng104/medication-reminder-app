@@ -1,6 +1,7 @@
-﻿import { useEffect, useRef, useState } from 'react'
+﻿import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 const STORAGE_KEY = 'medication-reminder.openings'
+const DEVICE_STORAGE_KEY = 'medication-reminder.device'
 
 const PUSH_FUNCTION_URL =
   'https://voxxmruxqcufldsijgwh.supabase.co/functions/v1/smart-service'
@@ -139,15 +140,19 @@ function App() {
   const [scheduleId, setScheduleId] = useState('')
   const [scheduleReady, setScheduleReady] = useState(false)
   const [medicationBusy, setMedicationBusy] = useState(false)
+  const scheduleLoadVersion = useRef(0)
 
-  async function loadSavedSchedule(deviceId: string) {
+  async function loadSavedSchedule(deviceId: string, readToken?: string) {
+    const version = ++scheduleLoadVersion.current
     setScheduleReady(false)
     setMedicationMessage('')
     setMedicationError('')
     const result = await callPushFunction({
-      action: 'load-schedule',
+      action: readToken ? 'load-device-schedule' : 'load-schedule',
       subscriptionId: deviceId,
-    })
+      ...(readToken ? { readToken } : {}),
+    }, readToken ? '' : testCredential)
+    if (version !== scheduleLoadVersion.current) return
     const saved = result.schedule
     if (saved !== null && (
       !saved || typeof saved.id !== 'string' ||
@@ -169,12 +174,12 @@ function App() {
     setScheduleReady(true)
   }
 
-  async function callPushFunction(body: object) {
+  async function callPushFunction(body: object, credential = testCredential) {
     const response = await fetch(PUSH_FUNCTION_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-test-credential': testCredential,
+        ...(credential ? { 'x-test-credential': credential } : {}),
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
@@ -185,6 +190,39 @@ function App() {
     }
     return result
   }
+
+  const restoreSchedule = useEffectEvent((deviceId: string, readToken: string) =>
+    loadSavedSchedule(deviceId, readToken))
+
+  useEffect(() => {
+    let cancelled = false
+    const loadVersion = scheduleLoadVersion
+    const restoreVersion = loadVersion.current + 1
+    async function restoreDevice() {
+      try {
+        const saved = localStorage.getItem(DEVICE_STORAGE_KEY)
+        if (!saved) return
+        const device = JSON.parse(saved)
+        const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+        if (!device || typeof device.subscriptionId !== 'string' ||
+          !uuid.test(device.subscriptionId) || typeof device.readToken !== 'string' ||
+          !uuid.test(device.readToken)) {
+          throw new Error('Saved device registration is invalid. Repeat caregiver setup.')
+        }
+        setSubscriptionId(device.subscriptionId)
+        await restoreSchedule(device.subscriptionId, device.readToken)
+      } catch (error) {
+        if (!cancelled && loadVersion.current <= restoreVersion) {
+          setMedicationError(error instanceof Error ? error.message : 'Schedule could not be restored.')
+        }
+      }
+    }
+    void restoreDevice()
+    return () => {
+      cancelled = true
+      loadVersion.current++
+    }
+  }, [])
 
   async function enableNotifications() {
     setPushBusy(true)
@@ -219,10 +257,14 @@ function App() {
         action: 'register',
         subscription: subscription.toJSON(),
       })
-      if (typeof result.subscriptionId !== 'string') {
+      if (typeof result.subscriptionId !== 'string' || typeof result.readToken !== 'string') {
         throw new Error('Invalid registration response.')
       }
       setSubscriptionId(result.subscriptionId)
+      localStorage.setItem(DEVICE_STORAGE_KEY, JSON.stringify({
+        subscriptionId: result.subscriptionId,
+        readToken: result.readToken,
+      }))
       setPushStatus('Notifications enabled.')
       await loadSavedSchedule(result.subscriptionId)
     } catch (error) {
@@ -649,6 +691,7 @@ function App() {
               value={testCredential}
               autoComplete="off"
               onChange={(event) => {
+                scheduleLoadVersion.current++
                 setTestCredential(event.target.value)
                 setSubscriptionId('')
                 setScheduleReady(false)

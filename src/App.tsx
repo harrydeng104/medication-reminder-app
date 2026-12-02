@@ -375,26 +375,18 @@ function App() {
   }
 
   function switchTab(nextTab: 'elder' | 'caregiver') {
+    if (nextTab === 'caregiver' && !window.confirm('Open caregiver settings? This section is for setup and troubleshooting.')) {
+      return
+    }
     if (nextTab !== 'elder') {
       shouldEvaluateAnswer.current = false
       if (recognitionRef.current) stopListening()
       window.speechSynthesis?.cancel()
     }
     setActiveTab(nextTab)
-  }
-
-  function handleTabKey(event: React.KeyboardEvent<HTMLDivElement>) {
-    const order = ['elder', 'caregiver'] as const
-    const index = order.indexOf(activeTab)
-    let nextTab: typeof activeTab
-    if (event.key === 'ArrowRight') nextTab = order[(index + 1) % order.length]
-    else if (event.key === 'ArrowLeft') nextTab = order[(index + order.length - 1) % order.length]
-    else if (event.key === 'Home') nextTab = 'elder'
-    else if (event.key === 'End') nextTab = 'caregiver'
-    else return
-    event.preventDefault()
-    switchTab(nextTab)
-    document.getElementById(`${nextTab}-tab`)?.focus()
+    window.requestAnimationFrame(() => {
+      document.getElementById(nextTab === 'caregiver' ? 'back-to-reminder' : 'screen-heading')?.focus()
+    })
   }
 
   const reminderPrompt = '现在该吃药了。你记得该吃什么药吗？'
@@ -525,36 +517,12 @@ function App() {
 
   return (
     <main>
-      <h1>Medication Reminder</h1>
+      <h1 id="screen-heading" tabIndex={-1}>
+        {activeTab === 'elder' ? '用药提醒 / Reminder' : 'Caregiver settings'}
+      </h1>
 
-      <div className="role-tabs" role="tablist" aria-label="App sections" onKeyDown={handleTabKey}>
-        <button
-          id="elder-tab"
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'elder'}
-          aria-controls="elder-panel"
-          tabIndex={activeTab === 'elder' ? 0 : -1}
-          onClick={() => switchTab('elder')}
-        >
-          ???? / Reminder
-        </button>
-        <button
-          id="caregiver-tab"
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'caregiver'}
-          aria-controls="caregiver-panel"
-          tabIndex={activeTab === 'caregiver' ? 0 : -1}
-          onClick={() => switchTab('caregiver')}
-        >
-          Caregiver
-        </button>
-      </div>
-
-      <div id="elder-panel" role="tabpanel" aria-labelledby="elder-tab" hidden={activeTab !== 'elder'} tabIndex={0}>
-      <section aria-labelledby="reminder-heading">
-        <h2 id="reminder-heading">用药提醒 / Reminder</h2>
+      <div id="elder-panel" hidden={activeTab !== 'elder'}>
+      <section aria-label="Reminder interaction">
 
         <button
           type="button"
@@ -563,8 +531,6 @@ function App() {
         >
           开始提醒 / Start reminder
         </button>
-
-        {!medication.phrase && <p>请联系照护者完成设置。 / Ask your caregiver to complete setup.</p>}
 
         {reminderStarted && (
           <>
@@ -599,11 +565,6 @@ function App() {
               {listening && '● '}
               {listeningStatus}
             </p>
-            {transcript && (
-              <p role="status">
-                识别结果 / Recognized: <span lang="zh-CN">{transcript}</span>
-              </p>
-            )}
             {recognitionError && <p role="alert">{recognitionError}</p>}
             {answerFeedback && <p role="status">{answerFeedback}</p>}
           </>
@@ -611,10 +572,20 @@ function App() {
 
         {speechError && <p role="alert">{speechError}</p>}
       </section>
-
+      <button className="caregiver-entry" type="button" onClick={() => switchTab('caregiver')}>
+        Caregiver settings
+      </button>
       </div>
 
-      <div id="caregiver-panel" role="tabpanel" aria-labelledby="caregiver-tab" hidden={activeTab !== 'caregiver'} tabIndex={0}>
+      <div id="caregiver-panel" hidden={activeTab !== 'caregiver'}>
+      <button id="back-to-reminder" className="return-button" type="button" onClick={() => switchTab('elder')}>
+        返回提醒 / Back to reminder
+      </button>
+      {!medication.phrase && <p>Medication setup is not loaded. Enter the test credential and enable notifications below.</p>}
+      <details>
+        <summary>Speech diagnostics</summary>
+        <p>Last recognized response: <span lang="zh-CN">{transcript || 'None'}</span></p>
+      </details>
       <section aria-labelledby="push-heading">
         <h2 id="push-heading">Notification setup and testing</h2>
         <p>

@@ -2,12 +2,15 @@
 
 ## Development
 
-The screen has Reminder and Caregiver tabs, defaulting to Reminder. The elder
-view contains the reminder interaction; caregiver setup, notification testing,
-schedule editing, simulated openings, and opening history are grouped in the
-Caregiver view. Tab switches preserve form state. Arrow keys and Home/End navigate
-the tabs. Switching to Caregiver stops active speech/listening without evaluating
-an unfinished answer. Tabs provide visual separation only, not authorization.
+The app defaults to the Reminder view. A smaller Caregiver settings entry below
+the elder controls requires confirmation before opening setup. A prominent Back
+to reminder button returns in one action. Caregiver setup, notification testing,
+schedule editing, simulated openings, history, and transcript diagnostics are
+grouped in that view. View switches preserve form state and move keyboard focus
+to the return button or reminder heading. Entering Caregiver stops active
+speech/listening without evaluating an unfinished answer. Confirmation prevents
+accidental navigation; it is not authorization. Setup guidance and duplicate
+headings are omitted from the elder view. The speech flow itself is unchanged.
 
 Requires Node.js compatible with Vite 8 (`^20.19.0` or `>=22.12.0`) and npm.
 The initial setup was verified with Node.js 22.17.0 and npm 10.9.2.

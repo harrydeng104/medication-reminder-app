@@ -1,4 +1,4 @@
-# medication-reminder-app
+﻿# medication-reminder-app
 
 ## Development
 
@@ -99,6 +99,6 @@ Local course materials in `course/` are excluded from Git.
 
 - [Product requirements](docs/requirements.md)
 - [Acceptance criteria](docs/acceptance-criteria.md)
-- [Stakeholder review preparation](docs/stakeholder-review.md)
+- [Stakeholder questions](docs/stakeholder-questions.md)
 - [Prototype scope](docs/prototype-plan.md)
 - [Milestone 1 stakeholder and assignment brief](course/milestone-1/brief.md)

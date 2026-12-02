@@ -99,7 +99,7 @@ remains off for this temporary function because it checks the test credential.
 This screen supports one enabled schedule per subscription and reports an error
 if multiple records exist, rather than arbitrarily editing one. Caregiver access
 from another device without registering it as a notification target is not yet
-implemented. Backend deployment and end-to-end schedule save/load are unverified.
+implemented. The owner reports deploying the backend; end-to-end schedule save/load remains unverified.
 
 ### GitHub Pages
 
@@ -117,6 +117,6 @@ Local course materials in `course/` are excluded from Git.
 
 - [Product requirements](docs/requirements.md)
 - [Acceptance criteria](docs/acceptance-criteria.md)
-- [Stakeholder review preparation](docs/stakeholder-review.md)
+- [Stakeholder questions](docs/stakeholder-questions.md)
 - [Prototype scope](docs/prototype-plan.md)
 - [Milestone 1 stakeholder and assignment brief](course/milestone-1/brief.md)

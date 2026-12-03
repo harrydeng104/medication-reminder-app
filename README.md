@@ -60,9 +60,14 @@ within each session, starting a fresh transcript for each attempt. Initial silen
 English controls/status explain when listening starts or ends; no silence
 countdown or automatic restart is implemented. Timers are cleared on stop, error,
 end, or component cleanup. Permission and recognition failures are shown
-on screen. After a session ends successfully, the app evaluates its final text
-once: a normalized substring match accepts the saved medication phrase, listed
-Mandarin help expressions reveal the answer, and unmatched text gets one retry
+on screen. Listed Mandarin help expressions reveal the answer first. Medication
+matching accepts the normalized saved phrase within the recognized answer;
+otherwise, `pinyin-pro` converts both texts to syllables with tone numbers and
+checks for the complete expected syllable sequence. For example, 药 and 要 both
+match `yao4`, while different tones remain distinct. Pinyin conversion runs in
+the browser with no external API. Context-dependent pronunciations can still
+be ambiguous; this is not a guarantee for every homophone or medication name.
+Unmatched final text gets one retry
 before the configured answer is provided. This is a basic heuristic without
 negation handling or general intent understanding; it can misclassify responses.
 Empty/failed sessions do not count as unmatched answers. Replaying a prompt or
@@ -70,8 +75,9 @@ showing the answer cancels pending evaluation; a new reminder resets retries.
 The app does not save audio or transcripts. The separate final-product behavior
 for two unclear-recognition attempts has not yet been implemented.
 Browser recognition may send audio to its provider's service; it is not guaranteed
-to run locally. No speech packages, paid API integrations, or automatic
-notifications have been added. Recognition requires actual device testing.
+to run locally. Speech recognition and synthesis still use browser APIs;
+`pinyin-pro` is used only for text matching. No paid speech integration is used.
+Recognition requires actual device testing. See below for scheduled notifications.
 
 Application code is in `src/`,
 static public assets are in `public/`, and production output goes to `dist/`.
@@ -124,10 +130,10 @@ The same diagnostics section also preserves the last two question/answer attempt
 in memory, including manual/notification origin, automatic retry, a snapshot of
 the saved phrase, last provisional text, final text, whether the browser supplied
 a final result, and the last observed stage or matching outcome. Normalized phrase
-and final text show exactly what the matcher compares. Retries do not clear the
+and final text show the character-comparison inputs. Retries do not clear the
 previous attempt. These diagnostic snapshots are not saved locally or uploaded;
-refreshing clears them. Matching rules and speech timing are unchanged by this
-diagnostic update.
+refreshing clears them. Diagnostics do not affect speech timing. Matching now
+also checks tone-preserving pinyin after the character comparison.
 Listening allows 10 seconds for initial speech, then stops five seconds after
 the last speech-start or recognition update. This approximates silence from
 browser events rather than measuring microphone audio. Interim results extend

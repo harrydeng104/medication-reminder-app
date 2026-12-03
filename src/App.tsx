@@ -1,5 +1,7 @@
 ﻿import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
+import { pinyin } from 'pinyin-pro'
+
 const STORAGE_KEY = 'medication-reminder.openings'
 const DEVICE_STORAGE_KEY = 'medication-reminder.device'
 
@@ -63,12 +65,27 @@ function normalizeAnswer(text: string) {
   return text.normalize('NFKC').replace(/[\s\p{P}]/gu, '').toLowerCase()
 }
 
+function matchesMedication(transcript: string, medicationPhrase: string): boolean {
+  const answer = normalizeAnswer(transcript)
+  const expected = normalizeAnswer(medicationPhrase)
+
+  if (!expected) return false
+  if (answer.includes(expected)) return true
+
+  const options = { toneType: 'num', type: 'array' } as const
+  const answerSounds = pinyin(answer, options)
+  const expectedSounds = pinyin(expected, options)
+
+  return answerSounds.some((_, start) =>
+    expectedSounds.every((sound, offset) => answerSounds[start + offset] === sound),
+  )
+}
+
 function classifyAnswer(
   transcript: string,
   medicationPhrase: string,
 ): 'correct' | 'help' | 'unmatched' {
   const answer = normalizeAnswer(transcript)
-  const expected = normalizeAnswer(medicationPhrase)
   const helpExpressions = [
     '不知道', '不记得', '忘了', '想不起来',
     '告诉我', '帮帮我', '需要帮助', '什么药',
@@ -77,7 +94,7 @@ function classifyAnswer(
   if (helpExpressions.some((expression) => answer.includes(expression))) {
     return 'help'
   }
-  return expected && answer.includes(expected) ? 'correct' : 'unmatched'
+  return matchesMedication(transcript, medicationPhrase) ? 'correct' : 'unmatched'
 }
 
 function loadHistory(): { timestamps: string[]; error: string } {

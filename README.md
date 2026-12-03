@@ -120,6 +120,14 @@ shows the last 20 timestamped lifecycle events in memory only, without medicatio
 names, transcript contents, or credentials. These events help distinguish missing
 speech completion from failed microphone startup; the iPhone bug is not yet
 confirmed fixed. Refreshing clears this event history.
+The same diagnostics section also preserves the last two question/answer attempts
+in memory, including manual/notification origin, automatic retry, a snapshot of
+the saved phrase, last provisional text, final text, whether the browser supplied
+a final result, and the last observed stage or matching outcome. Normalized phrase
+and final text show exactly what the matcher compares. Retries do not clear the
+previous attempt. These diagnostic snapshots are not saved locally or uploaded;
+refreshing clears them. Matching rules and speech timing are unchanged by this
+diagnostic update.
 Listening allows 10 seconds for initial speech, then stops five seconds after
 the last speech-start or recognition update. This approximates silence from
 browser events rather than measuring microphone audio. Interim results extend

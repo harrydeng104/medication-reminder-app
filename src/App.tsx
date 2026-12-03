@@ -46,6 +46,17 @@ type Medication = {
   time: string
 }
 
+type SpeechAttempt = {
+  id: number
+  startedAt: string
+  trigger: string
+  expectedPhrase: string
+  interimText: string
+  finalText: string
+  hasFinal: boolean
+  outcome: string
+}
+
 
 
 function normalizeAnswer(text: string) {
@@ -322,10 +333,32 @@ function App() {
   const listeningDelay = useRef<number | undefined>(undefined)
   const speechRef = useRef<SpeechSynthesisUtterance | null>(null)
   const [speechEvents, setSpeechEvents] = useState<string[]>([])
+  const [speechAttempts, setSpeechAttempts] = useState<SpeechAttempt[]>([])
+  const attemptNumber = useRef(0)
+  const reminderTrigger = useRef<'manual' | 'notification'>('manual')
   const [appVisible, setAppVisible] = useState(() => document.visibilityState === 'visible')
 
   function traceSpeech(event: string) {
     setSpeechEvents((events) => [...events.slice(-19), `${new Date().toLocaleTimeString()} ${event}`])
+  }
+
+  function beginAttempt(trigger: string) {
+    const attempt: SpeechAttempt = {
+      id: ++attemptNumber.current,
+      startedAt: new Date().toLocaleTimeString(),
+      trigger,
+      expectedPhrase: medication.phrase,
+      interimText: '',
+      finalText: '',
+      hasFinal: false,
+      outcome: 'Waiting for question speech to finish',
+    }
+    setSpeechAttempts((attempts) => [...attempts.slice(-1), attempt])
+  }
+
+  function updateAttempt(patch: Partial<SpeechAttempt>, id = attemptNumber.current) {
+    setSpeechAttempts((attempts) => attempts.map((attempt) =>
+      attempt.id === id ? { ...attempt, ...patch } : attempt))
   }
 
   function cancelSpeech() {
@@ -397,6 +430,8 @@ function App() {
     if (recognitionRef.current) return
     cancelSpeech()
     traceSpeech('Microphone start requested')
+    const attemptId = attemptNumber.current
+    updateAttempt({ outcome: 'Microphone start requested' }, attemptId)
 
     const speechWindow = window as Window & {
       SpeechRecognition?: RecognitionConstructor
@@ -407,6 +442,7 @@ function App() {
 
     setRecognitionError('')
     if (!SpeechRecognition) {
+      updateAttempt({ outcome: 'Speech recognition unavailable' }, attemptId)
       setListeningStatus('')
       setRecognitionError(
         '此浏览器不支持语音识别，请使用“查看答案”。 / Speech recognition is unavailable. Use Show answer.',
@@ -456,6 +492,12 @@ function App() {
       setListeningStatus(endingMessage)
       const evaluate = shouldEvaluateAnswer.current && !recognitionFailed
       shouldEvaluateAnswer.current = false
+      if (evaluate) {
+        updateAttempt({
+          finalText: sessionText,
+          outcome: sessionText.trim() ? classifyAnswer(sessionText, medication.phrase) : 'No final text to evaluate',
+        }, attemptId)
+      }
       if (evaluate) evaluateAnswer(sessionText)
     }
 
@@ -489,6 +531,7 @@ function App() {
       if (recognitionRef.current !== recognition || stopping) return
       setListeningStatus('正在聆听… / Listening…')
       traceSpeech('Recognition started')
+      updateAttempt({ outcome: 'Listening' }, attemptId)
       noSpeechTimer = window.setTimeout(() => {
         finish('未检测到语音，请再试一次。 / No speech detected. Please try again.')
       }, 10_000)
@@ -504,13 +547,22 @@ function App() {
       traceSpeech('Recognition result received')
       const phrases: string[] = []
       const finalPhrases: string[] = []
+      const interimPhrases: string[] = []
       for (let index = 0; index < event.results.length; index++) {
         phrases.push(event.results[index][0].transcript)
         if (event.results[index].isFinal) finalPhrases.push(event.results[index][0].transcript)
+        else interimPhrases.push(event.results[index][0].transcript)
       }
       sessionText = finalPhrases.filter(Boolean).join(' ')
       const heard = phrases.filter(Boolean).join(' ')
       setTranscript(heard)
+      const interimText = interimPhrases.filter(Boolean).join(' ')
+      updateAttempt({
+        ...(interimText ? { interimText } : {}),
+        finalText: sessionText,
+        hasFinal: finalPhrases.length > 0,
+        outcome: stopping ? 'Finishing recognition' : 'Recognition text received',
+      }, attemptId)
       if (!stopping && heard.trim()) {
         heardSpeech()
         if (sessionText.trim() && classifyAnswer(sessionText, medication.phrase) !== 'unmatched') {
@@ -521,6 +573,7 @@ function App() {
     recognition.onerror = (event) => {
       if (recognitionRef.current !== recognition) return
       traceSpeech(`Recognition error: ${event.error}`)
+      updateAttempt({ outcome: `Recognition error: ${event.error}` }, attemptId)
       recognitionFailed = true
       clearTimers()
       endingMessage = ''
@@ -547,6 +600,7 @@ function App() {
       recognition.start()
     } catch {
       traceSpeech('Recognition start threw an error')
+      updateAttempt({ outcome: 'Recognition start threw an error' }, attemptId)
       shouldEvaluateAnswer.current = false
       clearTimers()
       recognitionRef.current = null
@@ -599,6 +653,7 @@ function App() {
     if (document.visibilityState !== 'visible') return
     cancelSpeech()
     const version = speechVersion.current
+    const attemptId = attemptNumber.current
     cancelListening()
     traceSpeech(afterSpeech ? 'Question speech requested' : 'Answer or confirmation speech requested')
     setSpokenText(text)
@@ -609,6 +664,7 @@ function App() {
       !('speechSynthesis' in window) ||
       !('SpeechSynthesisUtterance' in window)
     ) {
+      if (afterSpeech) updateAttempt({ outcome: 'Speech playback unavailable' }, attemptId)
       setSpeechError('无法播放语音，请阅读文字。 / Speech playback is unavailable. Please read the text.')
       return
     }
@@ -632,6 +688,7 @@ function App() {
       if (speechRef.current !== utterance || version !== speechVersion.current) return
       speechRef.current = null
       traceSpeech(`Speech error: ${event.error}`)
+      if (afterSpeech) updateAttempt({ outcome: `Speech error: ${event.error}` }, attemptId)
       if (event.error !== 'canceled' && event.error !== 'interrupted') {
         setSpeechError('语音播放失败，请阅读文字。 / Speech playback failed. Please read the text.')
       }
@@ -643,13 +700,16 @@ function App() {
   function listenAfterPrompt() {
     const version = speechVersion.current
     traceSpeech('Microphone scheduled after half-second pause')
+    updateAttempt({ outcome: 'Question finished; microphone startup pending' })
     window.clearTimeout(listeningDelay.current)
     listeningDelay.current = window.setTimeout(() => {
       if (version === speechVersion.current && document.visibilityState === 'visible') startListening()
     }, 500)
   }
 
-  function startReminder() {
+  function startReminder(trigger: 'manual' | 'notification' = 'manual') {
+    reminderTrigger.current = trigger
+    beginAttempt(trigger)
     pendingReminder.current = false
     setNotificationPending(false)
     incorrectAttempts.current = 0
@@ -685,7 +745,7 @@ function App() {
 
   const playPendingReminder = useEffectEvent(() => {
     // Consume before speaking so rerenders cannot restart the same request.
-    if (pendingReminder.current) startReminder()
+    if (pendingReminder.current) startReminder('notification')
   })
 
   useEffect(() => {
@@ -717,6 +777,7 @@ function App() {
     } else {
       incorrectAttempts.current += 1
       if (incorrectAttempts.current === 1) {
+        beginAttempt(`${reminderTrigger.current} / automatic retry`)
         setAnswerFeedback('未能匹配保存的药品名称，请再试一次。 / Could not match the saved medication phrase. Please try once more.')
         speak('请再想一想，现在该吃什么药？', 'Please think again. Which medicine is scheduled now?', listenAfterPrompt)
       } else {
@@ -820,7 +881,7 @@ function App() {
 
         <button
           type="button"
-          onClick={startReminder}
+          onClick={() => startReminder()}
           disabled={!medication.phrase || pushBusy || medicationBusy}
         >
           <BilingualText text="开始提醒 / Start reminder" />
@@ -833,6 +894,7 @@ function App() {
             </p>
 
             <button type="button" onClick={() => {
+              beginAttempt('manual Repeat prompt')
               speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?', listenAfterPrompt)
             }}>
               <BilingualText text="重复提醒 / Repeat prompt" />
@@ -845,7 +907,10 @@ function App() {
             </button>
 
             <p>
-              <button type="button" onClick={startListening} disabled={listening}>
+              <button type="button" onClick={() => {
+                beginAttempt('manual Answer aloud')
+                startListening()
+              }} disabled={listening}>
                 <BilingualText text="开始回答 / Answer aloud" />
               </button>
               {' '}
@@ -875,6 +940,20 @@ function App() {
       <details>
         <summary>Speech diagnostics</summary>
         <p>Last recognized response: <span lang="zh-CN">{transcript || 'None'}</span></p>
+        <h3>Last two attempts</h3>
+        {speechAttempts.map((attempt) => <div key={attempt.id}>
+          <h4>Attempt {attempt.id} — {attempt.startedAt}</h4>
+          <dl>
+            <dt>Started by</dt><dd>{attempt.trigger}</dd>
+            <dt>Saved phrase</dt><dd lang="zh-CN">{attempt.expectedPhrase || '(empty)'}</dd>
+            <dt>Last provisional text</dt><dd lang="zh-CN">{attempt.interimText || '(none)'}</dd>
+            <dt>Final text evaluated</dt><dd lang="zh-CN">{attempt.finalText || '(none)'}</dd>
+            <dt>Browser supplied final text</dt><dd>{attempt.hasFinal ? 'Yes' : 'No'}</dd>
+            <dt>Outcome</dt><dd>{attempt.outcome}</dd>
+            <dt>Normalized saved phrase</dt><dd>{normalizeAnswer(attempt.expectedPhrase) || '(empty)'}</dd>
+            <dt>Normalized final text</dt><dd>{normalizeAnswer(attempt.finalText) || '(none)'}</dd>
+          </dl>
+        </div>)}
         <p>Recent speech events (this session only):</p>
         <ol>{speechEvents.map((event, index) => <li key={index}>{event}</li>)}</ol>
       </details>

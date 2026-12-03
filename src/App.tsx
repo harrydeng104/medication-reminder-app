@@ -319,19 +319,65 @@ function App() {
   const clearListeningTimers = useRef<() => void>(() => {})
   const finishListeningRef = useRef<((message: string) => void) | null>(null)
   const speechVersion = useRef(0)
-  const beepAudio = useRef<AudioContext | null>(null)
-  const beepTimer = useRef<number | undefined>(undefined)
+  const listeningDelay = useRef<number | undefined>(undefined)
+  const speechRef = useRef<SpeechSynthesisUtterance | null>(null)
+  const [speechEvents, setSpeechEvents] = useState<string[]>([])
+  const [appVisible, setAppVisible] = useState(() => document.visibilityState === 'visible')
+
+  function traceSpeech(event: string) {
+    setSpeechEvents((events) => [...events.slice(-19), `${new Date().toLocaleTimeString()} ${event}`])
+  }
+
+  function cancelSpeech() {
+    speechVersion.current++
+    window.clearTimeout(listeningDelay.current)
+    if (speechRef.current) {
+      speechRef.current.onstart = null
+      speechRef.current.onend = null
+      speechRef.current.onerror = null
+      speechRef.current = null
+    }
+    window.speechSynthesis?.cancel()
+  }
+
+  const pauseForBackground = useEffectEvent(() => {
+    traceSpeech('App hidden: cancelled speech, listening, and pending starts')
+    pendingReminder.current = false
+    setNotificationPending(false)
+    cancelSpeech()
+    cancelListening()
+    setAppVisible(false)
+  })
+
+  useEffect(() => {
+    function visibilityChanged() {
+      if (document.visibilityState !== 'visible') pauseForBackground()
+      else setAppVisible(true)
+    }
+    document.addEventListener('visibilitychange', visibilityChanged)
+    window.addEventListener('pagehide', pauseForBackground)
+    window.addEventListener('pageshow', visibilityChanged)
+    return () => {
+      document.removeEventListener('visibilitychange', visibilityChanged)
+      window.removeEventListener('pagehide', pauseForBackground)
+      window.removeEventListener('pageshow', visibilityChanged)
+    }
+  }, [])
 
   useEffect(() => {
     const version = speechVersion
-    const audio = beepAudio
-    const delayedBeep = beepTimer
+    const delayedListening = listeningDelay
+    const speech = speechRef
     return () => {
       version.current++
-      window.clearTimeout(delayedBeep.current)
+      window.clearTimeout(delayedListening.current)
+      if (speech.current) {
+        speech.current.onstart = null
+        speech.current.onend = null
+        speech.current.onerror = null
+        speech.current = null
+      }
       window.speechSynthesis?.cancel()
-      void audio.current?.close().catch(() => {})
-      audio.current = null
       clearListeningTimers.current()
       finishListeningRef.current = null
       const recognition = recognitionRef.current
@@ -347,9 +393,10 @@ function App() {
   }, [])
 
   function startListening() {
+    if (document.visibilityState !== 'visible') return
     if (recognitionRef.current) return
-    speechVersion.current++
-    window.clearTimeout(beepTimer.current)
+    cancelSpeech()
+    traceSpeech('Microphone start requested')
 
     const speechWindow = window as Window & {
       SpeechRecognition?: RecognitionConstructor
@@ -367,7 +414,6 @@ function App() {
       return
     }
 
-    window.speechSynthesis?.cancel()
     const recognition = new SpeechRecognition()
     recognition.lang = 'zh-CN'
     recognition.continuous = true
@@ -406,6 +452,7 @@ function App() {
         try { recognition.abort() } catch { /* Already stopped. */ }
       }
       setListening(false)
+      traceSpeech(forceAbort ? 'Recognition released by abort' : 'Recognition ended')
       setListeningStatus(endingMessage)
       const evaluate = shouldEvaluateAnswer.current && !recognitionFailed
       shouldEvaluateAnswer.current = false
@@ -441,6 +488,7 @@ function App() {
     recognition.onstart = () => {
       if (recognitionRef.current !== recognition || stopping) return
       setListeningStatus('正在聆听… / Listening…')
+      traceSpeech('Recognition started')
       noSpeechTimer = window.setTimeout(() => {
         finish('未检测到语音，请再试一次。 / No speech detected. Please try again.')
       }, 10_000)
@@ -453,6 +501,7 @@ function App() {
     }
     recognition.onresult = (event) => {
       if (recognitionRef.current !== recognition) return
+      traceSpeech('Recognition result received')
       const phrases: string[] = []
       const finalPhrases: string[] = []
       for (let index = 0; index < event.results.length; index++) {
@@ -471,6 +520,7 @@ function App() {
     }
     recognition.onerror = (event) => {
       if (recognitionRef.current !== recognition) return
+      traceSpeech(`Recognition error: ${event.error}`)
       recognitionFailed = true
       clearTimers()
       endingMessage = ''
@@ -496,6 +546,7 @@ function App() {
     try {
       recognition.start()
     } catch {
+      traceSpeech('Recognition start threw an error')
       shouldEvaluateAnswer.current = false
       clearTimers()
       recognitionRef.current = null
@@ -533,10 +584,8 @@ function App() {
       pendingReminder.current = false
       setNotificationPending(false)
       shouldEvaluateAnswer.current = false
-      speechVersion.current++
-      window.clearTimeout(beepTimer.current)
+      cancelSpeech()
       cancelListening()
-      window.speechSynthesis?.cancel()
     }
     setActiveTab(nextTab)
     window.requestAnimationFrame(() => {
@@ -547,9 +596,11 @@ function App() {
   const reminderPrompt = '现在该吃药了。你记得该吃什么药吗？'
 
   function speak(text: string, english: string, afterSpeech?: () => void) {
-    const version = ++speechVersion.current
-    window.clearTimeout(beepTimer.current)
+    if (document.visibilityState !== 'visible') return
+    cancelSpeech()
+    const version = speechVersion.current
     cancelListening()
+    traceSpeech(afterSpeech ? 'Question speech requested' : 'Answer or confirmation speech requested')
     setSpokenText(text)
     setSpokenEnglish(english)
     setSpeechError('')
@@ -562,16 +613,25 @@ function App() {
       return
     }
 
-    window.speechSynthesis.cancel()
-
     const utterance = new SpeechSynthesisUtterance(text)
+    speechRef.current = utterance
     utterance.lang = 'zh-CN'
     utterance.rate = 0.85
+    utterance.volume = 1
+    utterance.onstart = () => {
+      if (speechRef.current === utterance) traceSpeech('Speech started')
+    }
     utterance.onend = () => {
-      if (version === speechVersion.current) afterSpeech?.()
+      if (speechRef.current !== utterance || version !== speechVersion.current) return
+      speechRef.current = null
+      traceSpeech('Speech ended')
+      if (document.visibilityState === 'visible') afterSpeech?.()
     }
 
     utterance.onerror = (event) => {
+      if (speechRef.current !== utterance || version !== speechVersion.current) return
+      speechRef.current = null
+      traceSpeech(`Speech error: ${event.error}`)
       if (event.error !== 'canceled' && event.error !== 'interrupted') {
         setSpeechError('语音播放失败，请阅读文字。 / Speech playback failed. Please read the text.')
       }
@@ -580,54 +640,16 @@ function App() {
     window.speechSynthesis.speak(utterance)
   }
 
-  function prepareBeep() {
-    try {
-      beepAudio.current ??= new AudioContext()
-      void beepAudio.current.resume().catch(() => {})
-    } catch {
-      // A blocked beep must not prevent microphone startup.
-    }
-  }
-
-  function listenAfterBeep() {
+  function listenAfterPrompt() {
     const version = speechVersion.current
-    window.clearTimeout(beepTimer.current)
-    beepTimer.current = window.setTimeout(() => {
-      if (version === speechVersion.current) playBeep()
+    traceSpeech('Microphone scheduled after half-second pause')
+    window.clearTimeout(listeningDelay.current)
+    listeningDelay.current = window.setTimeout(() => {
+      if (version === speechVersion.current && document.visibilityState === 'visible') startListening()
     }, 500)
   }
 
-  function playBeep() {
-    const version = speechVersion.current
-    const audio = beepAudio.current
-    if (!audio || audio.state !== 'running') {
-      startListening()
-      return
-    }
-    try {
-      const tone = audio.createOscillator()
-      const volume = audio.createGain()
-      tone.frequency.value = 880
-      volume.gain.setValueAtTime(0, audio.currentTime)
-      volume.gain.linearRampToValueAtTime(0.3, audio.currentTime + 0.02)
-      volume.gain.setValueAtTime(0.3, audio.currentTime + 0.2)
-      volume.gain.linearRampToValueAtTime(0, audio.currentTime + 0.25)
-      tone.connect(volume)
-      volume.connect(audio.destination)
-      tone.onended = () => {
-        tone.disconnect()
-        volume.disconnect()
-        if (version === speechVersion.current) startListening()
-      }
-      tone.start()
-      tone.stop(audio.currentTime + 0.25)
-    } catch {
-      startListening()
-    }
-  }
-
   function startReminder() {
-    prepareBeep()
     pendingReminder.current = false
     setNotificationPending(false)
     incorrectAttempts.current = 0
@@ -635,10 +657,11 @@ function App() {
     setAnswerFeedback('')
     setRecognitionError('')
     setReminderStarted(true)
-    speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?', listenAfterBeep)
+    speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?', listenAfterPrompt)
   }
 
   const openNotificationReminder = useEffectEvent(() => {
+    traceSpeech('Notification tap received')
     caregiverDialog.current?.close()
     setSettingsMenuOpen(false)
     switchTab('elder')
@@ -666,11 +689,11 @@ function App() {
   })
 
   useEffect(() => {
-    if (notificationPending && scheduleReady && medication.phrase && !pushBusy && !medicationBusy) {
+    if (appVisible && notificationPending && scheduleReady && medication.phrase && !pushBusy && !medicationBusy) {
       const timer = window.setTimeout(() => playPendingReminder(), 1_000)
       return () => window.clearTimeout(timer)
     }
-  }, [notificationPending, scheduleReady, medication.phrase, pushBusy, medicationBusy])
+  }, [appVisible, notificationPending, scheduleReady, medication.phrase, pushBusy, medicationBusy])
 
   function showAnswer() {
     incorrectAttempts.current = 0
@@ -695,7 +718,7 @@ function App() {
       incorrectAttempts.current += 1
       if (incorrectAttempts.current === 1) {
         setAnswerFeedback('未能匹配保存的药品名称，请再试一次。 / Could not match the saved medication phrase. Please try once more.')
-        speak('请再想一想，现在该吃什么药？', 'Please think again. Which medicine is scheduled now?', listenAfterBeep)
+        speak('请再想一想，现在该吃什么药？', 'Please think again. Which medicine is scheduled now?', listenAfterPrompt)
       } else {
         setAnswerFeedback('下面是本次安排的药品。 / Here is the scheduled medicine.')
         showAnswer()
@@ -810,8 +833,7 @@ function App() {
             </p>
 
             <button type="button" onClick={() => {
-              prepareBeep()
-              speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?', listenAfterBeep)
+              speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?', listenAfterPrompt)
             }}>
               <BilingualText text="重复提醒 / Repeat prompt" />
             </button>
@@ -853,6 +875,8 @@ function App() {
       <details>
         <summary>Speech diagnostics</summary>
         <p>Last recognized response: <span lang="zh-CN">{transcript || 'None'}</span></p>
+        <p>Recent speech events (this session only):</p>
+        <ol>{speechEvents.map((event, index) => <li key={index}>{event}</li>)}</ol>
       </details>
       <section aria-labelledby="push-heading">
         <h2 id="push-heading">Notification setup and testing</h2>

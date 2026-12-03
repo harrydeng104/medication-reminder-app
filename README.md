@@ -92,26 +92,34 @@ window or opens the app. On a tap, the worker sends the existing window an
 `open-reminder` message, or opens a new window with `?reminder=1`. React consumes
 the flag, closes caregiver settings, and attempts the spoken reminder after a
 one-second pause once its schedule is loaded. Manual Start reminder remains
-immediate. All speech uses rate `0.85` for slower playback. Starting manually,
+immediate. All speech uses rate `0.85` for slower playback and explicit volume
+`1`, the API maximum (device volume remains separate). Starting manually,
 entering caregiver settings, or unmounting cancels a pending delayed start.
 Receiving a push alone does not change the screen or speak.
 This also applies to manual test-notification taps. The flag contains no secrets;
 acknowledgement still happens separately in the worker. The app currently uses
 the device's current single schedule, not a historical schedule snapshot.
 iOS may block automatic speech; the visible prompt and Start reminder button
-remain available. When a recall question finishes speaking, the app plays a
-short generated beep, then attempts Mandarin speech recognition automatically.
-There is a half-second pause before the beep; the tone lasts 250 milliseconds
-at gain 0.3 (device volume still controls audibility).
+remain available. When a recall question finishes speaking, the app waits half
+a second, then attempts Mandarin speech recognition automatically. No custom
+beep is played; the device may provide its own microphone activation sound.
 This includes the retry question and manual Repeat prompt. Answer playback and
 correct-answer confirmation do not open the microphone. The existing Answer
-aloud and Done speaking controls remain as fallbacks. The beep uses Web Audio,
-with no audio asset or dependency; it is enabled during Start reminder when the
-browser permits. If beep audio is blocked, listening is attempted without it.
+aloud and Done speaking controls remain as fallbacks.
 Microphone permission is still required and automatic startup needs device testing.
 Switching to caregiver settings or starting another speech/listening action
-invalidates pending speech-completion callbacks and delayed beeps. Starting new
+invalidates pending speech-completion callbacks and delayed microphone startup. Starting new
 speech aborts the previous recognition session without evaluating its answer.
+Hiding the app or leaving the page also cancels speech, recognition, and pending
+starts. Ordinary reopening does not resume an old interaction; a fresh notification
+tap or manual action is needed. Notification taps received while the app is
+backgrounded wait for the page to become visible before the one-second delay.
+The current speech utterance is retained until completion/error or cancellation;
+cancelled playback cannot trigger listening later. Caregiver Speech diagnostics
+shows the last 20 timestamped lifecycle events in memory only, without medication
+names, transcript contents, or credentials. These events help distinguish missing
+speech completion from failed microphone startup; the iPhone bug is not yet
+confirmed fixed. Refreshing clears this event history.
 Listening allows 10 seconds for initial speech, then stops five seconds after
 the last speech-start or recognition update. This approximates silence from
 browser events rather than measuring microphone audio. Interim results extend

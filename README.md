@@ -122,10 +122,18 @@ tap or manual action is needed. Notification taps received while the app is
 backgrounded wait for the page to become visible before the one-second delay.
 The current speech utterance is retained until completion/error or cancellation;
 cancelled playback cannot trigger listening later. Caregiver Speech diagnostics
-shows the last 20 timestamped lifecycle events in memory only, without medication
-names, transcript contents, or credentials. These events help distinguish missing
-speech completion from failed microphone startup; the iPhone bug is not yet
-confirmed fixed. Refreshing clears this event history.
+shows the last 40 timestamped lifecycle events in localStorage, without medication
+names, transcript contents, or credentials. Times are Eastern. Each event includes
+page visibility, window focus, and the recognition stage. Visibility/focus events,
+app-issued stop/abort calls, and browser audio-capture start/end events are logged.
+A new page-session marker preserves the prior event sequence across reloads;
+Clear event log removes it. Storage failure leaves the in-memory log usable.
+These events help distinguish missing speech completion from failed microphone
+startup and test whether background cancellation interrupts microphone setup.
+The browser does not expose a speech-permission-popup event: "permission may be
+pending" describes the interval between a start request and recognition starting,
+not confirmation that a popup is visible. A reload marker alone does not prove
+a crash. Cancellation behavior is unchanged; this update gathers evidence only.
 The same diagnostics section also preserves the last two question/answer attempts
 in memory, including manual/notification origin, automatic retry, a snapshot of
 the saved phrase, last provisional text, final text, whether the browser supplied

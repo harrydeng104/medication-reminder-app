@@ -4,6 +4,7 @@ import { pinyin } from 'pinyin-pro'
 
 const STORAGE_KEY = 'medication-reminder.openings'
 const DEVICE_STORAGE_KEY = 'medication-reminder.device'
+const SPEECH_EVENTS_KEY = 'medication-reminder.speech-events'
 
 const PUSH_FUNCTION_URL =
   'https://voxxmruxqcufldsijgwh.supabase.co/functions/v1/smart-service'
@@ -32,6 +33,8 @@ type Recognition = {
   continuous: boolean
   interimResults: boolean
   onstart: (() => void) | null
+  onaudiostart: (() => void) | null
+  onaudioend: (() => void) | null
   onspeechstart: (() => void) | null
   onresult: ((event: RecognitionResultEvent) => void) | null
   onerror: ((event: { error: string }) => void) | null
@@ -349,14 +352,34 @@ function App() {
   const speechVersion = useRef(0)
   const listeningDelay = useRef<number | undefined>(undefined)
   const speechRef = useRef<SpeechSynthesisUtterance | null>(null)
-  const [speechEvents, setSpeechEvents] = useState<string[]>([])
+  const [speechEvents, setSpeechEvents] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(SPEECH_EVENTS_KEY) ?? '[]')
+      return Array.isArray(saved)
+        ? saved.filter((event): event is string => typeof event === 'string' && event.length < 500).slice(-40)
+        : []
+    } catch {
+      return []
+    }
+  })
+  const speechEventHistory = useRef(speechEvents)
+  const recognitionStage = useRef('idle')
   const [speechAttempts, setSpeechAttempts] = useState<SpeechAttempt[]>([])
   const attemptNumber = useRef(0)
   const reminderTrigger = useRef<'manual' | 'notification'>('manual')
   const [appVisible, setAppVisible] = useState(() => document.visibilityState === 'visible')
 
   function traceSpeech(event: string) {
-    setSpeechEvents((events) => [...events.slice(-19), `${new Date().toLocaleTimeString()} ${event}`])
+    const time = new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })
+    const context = `visibility=${document.visibilityState}; focused=${document.hasFocus()}; recognition=${recognitionStage.current}`
+    const events = [...speechEventHistory.current.slice(-39), `${time} ET ${event} [${context}]`]
+    speechEventHistory.current = events
+    setSpeechEvents(events)
+    try {
+      localStorage.setItem(SPEECH_EVENTS_KEY, JSON.stringify(events))
+    } catch {
+      // Diagnostics must not interrupt the reminder if storage is unavailable.
+    }
   }
 
   function beginAttempt(trigger: string) {
@@ -399,18 +422,41 @@ function App() {
     setAppVisible(false)
   })
 
+  const tracePageEvent = useEffectEvent((event: string) => traceSpeech(event))
+
   useEffect(() => {
+    let active = true
+    queueMicrotask(() => {
+      if (active) tracePageEvent('Page session initialized; previous stage log retained')
+    })
     function visibilityChanged() {
+      tracePageEvent('visibilitychange')
       if (document.visibilityState !== 'visible') pauseForBackground()
       else setAppVisible(true)
     }
+    function pageHidden() {
+      tracePageEvent('pagehide')
+      pauseForBackground()
+    }
+    function pageShown() {
+      tracePageEvent('pageshow')
+      visibilityChanged()
+    }
+    function focusChanged(event: Event) {
+      tracePageEvent(`Window ${event.type}`)
+    }
     document.addEventListener('visibilitychange', visibilityChanged)
-    window.addEventListener('pagehide', pauseForBackground)
-    window.addEventListener('pageshow', visibilityChanged)
+    window.addEventListener('pagehide', pageHidden)
+    window.addEventListener('pageshow', pageShown)
+    window.addEventListener('blur', focusChanged)
+    window.addEventListener('focus', focusChanged)
     return () => {
+      active = false
       document.removeEventListener('visibilitychange', visibilityChanged)
-      window.removeEventListener('pagehide', pauseForBackground)
-      window.removeEventListener('pageshow', visibilityChanged)
+      window.removeEventListener('pagehide', pageHidden)
+      window.removeEventListener('pageshow', pageShown)
+      window.removeEventListener('blur', focusChanged)
+      window.removeEventListener('focus', focusChanged)
     }
   }, [])
 
@@ -433,6 +479,8 @@ function App() {
       const recognition = recognitionRef.current
       if (recognition) {
         recognition.onstart = null
+        recognition.onaudiostart = null
+        recognition.onaudioend = null
         recognition.onspeechstart = null
         recognition.onresult = null
         recognition.onerror = null
@@ -446,6 +494,7 @@ function App() {
     if (document.visibilityState !== 'visible') return
     if (recognitionRef.current) return
     cancelSpeech()
+    recognitionStage.current = 'start-requested (permission may be pending)'
     traceSpeech('Microphone start requested')
     const attemptId = attemptNumber.current
     updateAttempt({ outcome: 'Microphone start requested' }, attemptId)
@@ -459,6 +508,7 @@ function App() {
 
     setRecognitionError('')
     if (!SpeechRecognition) {
+      recognitionStage.current = 'unavailable'
       updateAttempt({ outcome: 'Speech recognition unavailable' }, attemptId)
       setListeningStatus('')
       setRecognitionError(
@@ -497,6 +547,8 @@ function App() {
       recognitionRef.current = null
       finishListeningRef.current = null
       recognition.onstart = null
+      recognition.onaudiostart = null
+      recognition.onaudioend = null
       recognition.onspeechstart = null
       recognition.onresult = null
       recognition.onerror = null
@@ -505,6 +557,7 @@ function App() {
         try { recognition.abort() } catch { /* Already stopped. */ }
       }
       setListening(false)
+      recognitionStage.current = forceAbort ? 'aborted' : 'ended'
       traceSpeech(forceAbort ? 'Recognition released by abort' : 'Recognition ended')
       setListeningStatus(endingMessage)
       const evaluate = shouldEvaluateAnswer.current && !recognitionFailed
@@ -521,6 +574,8 @@ function App() {
     function finish(message: string) {
       if (recognitionRef.current !== recognition || stopping) return
       stopping = true
+      recognitionStage.current = 'stopping'
+      traceSpeech('App requested recognition.stop()')
       endingMessage = message
       clearTimers()
       setListeningStatus('正在结束聆听… / Finishing…')
@@ -546,6 +601,7 @@ function App() {
 
     recognition.onstart = () => {
       if (recognitionRef.current !== recognition || stopping) return
+      recognitionStage.current = 'started'
       setListeningStatus('正在聆听… / Listening…')
       traceSpeech('Recognition started')
       updateAttempt({ outcome: 'Listening' }, attemptId)
@@ -555,6 +611,12 @@ function App() {
       maximumTimer = window.setTimeout(() => {
         finish('已达到一分钟。您可以继续回答。 / One-minute limit reached. You can continue.')
       }, 60_000)
+    }
+    recognition.onaudiostart = () => {
+      if (recognitionRef.current === recognition) traceSpeech('Microphone audio capture started')
+    }
+    recognition.onaudioend = () => {
+      if (recognitionRef.current === recognition) traceSpeech('Microphone audio capture ended')
     }
     recognition.onspeechstart = () => {
       if (recognitionRef.current === recognition && !stopping) heardSpeech()
@@ -589,6 +651,7 @@ function App() {
     }
     recognition.onerror = (event) => {
       if (recognitionRef.current !== recognition) return
+      recognitionStage.current = `error:${event.error}`
       traceSpeech(`Recognition error: ${event.error}`)
       updateAttempt({ outcome: `Recognition error: ${event.error}` }, attemptId)
       recognitionFailed = true
@@ -616,6 +679,7 @@ function App() {
     try {
       recognition.start()
     } catch {
+      recognitionStage.current = 'start-threw'
       traceSpeech('Recognition start threw an error')
       updateAttempt({ outcome: 'Recognition start threw an error' }, attemptId)
       shouldEvaluateAnswer.current = false
@@ -639,7 +703,11 @@ function App() {
     const recognition = recognitionRef.current
     recognitionRef.current = null
     if (recognition) {
+      traceSpeech('App requested recognition.abort()')
+      recognitionStage.current = 'cancelled by app'
       recognition.onstart = null
+      recognition.onaudiostart = null
+      recognition.onaudioend = null
       recognition.onspeechstart = null
       recognition.onresult = null
       recognition.onerror = null
@@ -971,7 +1039,12 @@ function App() {
             <dt>Normalized final text</dt><dd>{normalizeAnswer(attempt.finalText) || '(none)'}</dd>
           </dl>
         </div>)}
-        <p>Recent speech events (this session only):</p>
+        <p>Last 40 stage events (saved on this device; times are Eastern):</p>
+        <button type="button" onClick={() => {
+          speechEventHistory.current = []
+          setSpeechEvents([])
+          try { localStorage.removeItem(SPEECH_EVENTS_KEY) } catch { /* Storage unavailable. */ }
+        }}>Clear event log</button>
         <ol>{speechEvents.map((event, index) => <li key={index}>{event}</li>)}</ol>
       </details>
       <section aria-labelledby="push-heading">

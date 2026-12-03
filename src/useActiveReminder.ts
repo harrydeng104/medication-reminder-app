@@ -14,6 +14,7 @@ export function useActiveReminder(subscriptionId: string, onInvalidated: () => v
   const [reminder, setReminder] = useState<ActiveReminder | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [loadedDevice, setLoadedDevice] = useState<string | null>(null)
   const current = useRef<ActiveReminder | null>(null)
   const version = useRef(0)
   const mutationPending = useRef(false)
@@ -50,7 +51,7 @@ export function useActiveReminder(subscriptionId: string, onInvalidated: () => v
     try {
       const next = await request('load-active-reminder')
       if (loadVersion !== version.current) return
-      if (current.current && current.current.id !== next?.id) invalidate()
+      if (current.current?.id !== next?.id) invalidate()
       current.current = next
       setReminder(next)
       setError('')
@@ -61,6 +62,8 @@ export function useActiveReminder(subscriptionId: string, onInvalidated: () => v
       if (current.current) invalidate()
       current.current = null
       setReminder(null)
+    } finally {
+      if (loadVersion === version.current) setLoadedDevice(subscriptionId)
     }
   }, [request, subscriptionId, invalidate])
 
@@ -79,6 +82,7 @@ export function useActiveReminder(subscriptionId: string, onInvalidated: () => v
       setReminder(null)
       setBusy(false)
       setError('')
+      if (!subscriptionId) setLoadedDevice('')
       check()
     })
     const timer = window.setInterval(check, 30_000)
@@ -91,7 +95,7 @@ export function useActiveReminder(subscriptionId: string, onInvalidated: () => v
       document.removeEventListener('visibilitychange', check)
       window.removeEventListener('online', check)
     }
-  }, [refresh])
+  }, [refresh, subscriptionId])
 
   useEffect(() => {
     if (!reminder) return
@@ -138,5 +142,5 @@ export function useActiveReminder(subscriptionId: string, onInvalidated: () => v
     }
   }
 
-  return { reminder, busy, error, refresh, change }
+  return { reminder, busy, error, loading: loadedDevice !== subscriptionId, refresh, change }
 }

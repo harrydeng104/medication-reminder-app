@@ -70,12 +70,16 @@
 - The app uses React, TypeScript, and Vite with application code in src/ and
   static public assets in public/. dist/ is generated production output.
 - Reminder occurrence loading and persistence live in src/useActiveReminder.ts;
-  speech interaction and views remain in src/App.tsx. Supabase function source
+  src/useSpeechInteraction.ts owns voice sequencing and both browser speech APIs.
+  Views and caregiver setup remain in src/App.tsx. Supabase function source
   and manually applied SQL migrations live in supabase/.
 - Install: npm install (npm ci for a clean install from package-lock.json).
 - Develop: npm run dev. Build and type-check: npm run build.
 - Lint: npm run lint (Oxlint). Preview a built app: npm run preview.
 - Use npm.cmd on Windows if PowerShell blocks npm.ps1.
-- Formatting and automated test commands have not been configured yet.
+- Voice regression checks: node --experimental-strip-types --test
+  scripts/voice-controller.test.mjs (Node.js 22.6+). Run these when changing voice
+  sequencing; simulated events do not establish iPhone compatibility.
+- Formatting has not been configured yet.
 - Record architecture and file-location conventions as they are established.
 - Do not invent commands or claim checks passed before running them.

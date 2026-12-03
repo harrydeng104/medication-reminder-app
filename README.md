@@ -12,7 +12,7 @@ grouped in that view. View switches preserve form state and move keyboard focus
 to the return button or reminder heading. Entering Caregiver stops active
 speech/listening without evaluating an unfinished answer. Confirmation prevents
 accidental navigation; it is not authorization. Setup guidance and duplicate
-headings are omitted from the elder view. The speech flow itself is unchanged.
+headings are omitted from the elder view. Voice sequencing is described below.
 
 Requires Node.js compatible with Vite 8 (`^20.19.0` or `>=22.12.0`) and npm.
 The initial setup was verified with Node.js 22.17.0 and npm 10.9.2.
@@ -24,6 +24,15 @@ npm run build
 npm run lint
 npm run preview
 ```
+
+Voice-controller regression checks (Node.js 22.6 or newer; verified on 22.17):
+
+```sh
+node --experimental-strip-types --test scripts/voice-controller.test.mjs
+```
+
+These checks use simulated native start/end events and delayed shutdown. They
+verify ordering and cancellation, not actual iPhone permissions or audio routing.
 
 On Windows PowerShell, use `npm.cmd` instead of `npm` if script execution policy
 blocks the npm PowerShell wrapper. The build command includes TypeScript checks.
@@ -124,9 +133,17 @@ This includes the retry question. Answer playback and correct-answer confirmatio
 do not open the microphone. Start reminder and Show answer are the remaining
 elder interaction controls; the three manual speech controls have been removed.
 Microphone permission is still required and automatic startup needs device testing.
-Switching to caregiver settings or starting another speech/listening action
-invalidates pending speech-completion callbacks and delayed microphone startup. Starting new
-speech aborts the previous recognition session without evaluating its answer.
+`src/useSpeechInteraction.ts` owns both speech APIs through one controller:
+idle → speaking → waiting for microphone → requesting microphone → listening →
+stopping microphone → settling → speaking a response/retry. Only one next action
+is retained. A new capture cannot start while an older capture or utterance exists.
+Microphone shutdown must report its native end event, followed by a half-second
+settling pause, before response audio or another question starts.
+Switching to caregiver settings, backgrounding, or invalidating the reminder
+discards the pending action. Callbacks still release their native resources but
+cannot advance a cancelled interaction. A permission-pending capture is marked
+unwanted, without calling abort until recognition/audio capture actually starts;
+no replacement recognizer is created while that request remains unresolved.
 Hiding the app or leaving the page also cancels speech, recognition, and pending
 starts, and returns the interaction to its inactive screen. An unfinished occurrence
 is restored from Supabase after backgrounding, reloading, or fully reopening.
@@ -141,16 +158,15 @@ The current speech utterance is retained until completion/error or cancellation;
 cancelled playback cannot trigger listening later. Caregiver Speech diagnostics
 shows the last 40 timestamped lifecycle events in localStorage, without medication
 names, transcript contents, or credentials. Times are Eastern. Each event includes
-page visibility, window focus, and the recognition stage. Visibility/focus events,
+page visibility, window focus, and the controller phase. Visibility/focus events,
 app-issued stop/abort calls, and browser audio-capture start/end events are logged.
 A new page-session marker preserves the prior event sequence across reloads;
 Clear event log removes it. Storage failure leaves the in-memory log usable.
 These events help distinguish missing speech completion from failed microphone
 startup and test whether background cancellation interrupts microphone setup.
-The browser does not expose a speech-permission-popup event: "permission may be
-pending" describes the interval between a start request and recognition starting,
-not confirmation that a popup is visible. A reload marker alone does not prove
-a crash. Cancellation behavior is unchanged; this update gathers evidence only.
+The browser does not expose a speech-permission-popup event: requesting-microphone
+can include permission handling or native startup. It does not confirm that a popup
+is visible. A controller-attachment marker alone does not prove a crash.
 The same diagnostics section also preserves the last two question/answer attempts
 in memory, including manual start or automatic retry, a snapshot of
 the saved phrase, last provisional text, final text, whether the browser supplied
@@ -164,12 +180,23 @@ the last speech-start or recognition update. This approximates silence from
 browser events rather than measuring microphone audio. Interim results extend
 that timer, but only final text is evaluated. A final medication match or help
 request stops listening immediately; other final answers are evaluated when
-listening ends. The one-minute overall limit remains. A missing end event after
-Stop is handled by aborting and releasing the session after 1.5 seconds. Browser
-errors and early termination remain possible. Recovery is bounded to one retry,
+listening ends. The one-minute overall limit remains. If Stop has not produced an
+end event after five seconds, one Abort is requested. If Abort also omits end,
+further voice work is blocked with an explanation; shutdown is never assumed to
+have finished just because a timeout elapsed. A cancelled permission-pending
+request gets a 15-second diagnostic timeout, without issuing an early Abort.
+Speech that never starts is cancelled after five seconds; speech that starts
+but never reports completion is cancelled after one minute, then also waits for
+native cancellation before another voice operation is permitted.
+Late end events can release resources, but discarded work is not revived.
+Show answer can still provide visible information while voice work is blocked.
+Browser errors, permission issues, and volume changes still require phone testing.
+Recovery is bounded to one retry,
 with no third listening attempt unless the user presses Start reminder again.
 If the schedule cannot load, Start reminder stays disabled; caregiver setup or reload
 is needed to recover. No offline schedule copy is used.
+During saved-device restoration and the first active-reminder lookup, the elder
+screen shows Loading reminder instead of briefly claiming no reminder is active.
 Service workers require HTTPS or a trusted localhost
 environment. The owner has verified Home Screen launching on the test phone.
 

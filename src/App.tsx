@@ -512,14 +512,14 @@ function App() {
                 setMedicationError('')
                 setPushStatus('')
               }}
-              disabled={pushBusy || medicationBusy || voiceBusy}
+              disabled={pushBusy || medicationBusy}
             />
           </label>
         </p>
         <button
           type="button"
           onClick={enableNotifications}
-          disabled={pushBusy || medicationBusy || voiceBusy || !testCredential}
+          disabled={pushBusy || medicationBusy || !testCredential}
         >
           Enable notifications
         </button>
@@ -550,7 +550,7 @@ function App() {
                   setMedicationMessage('')
                 }}
                 placeholder="药"
-                disabled={!scheduleReady || medicationBusy || pushBusy || voiceBusy}
+                disabled={!scheduleReady || medicationBusy || pushBusy}
                 required
               />
             </label>
@@ -562,7 +562,7 @@ function App() {
               <br />
               <input
                 type="time"
-                disabled={!scheduleReady || medicationBusy || pushBusy || voiceBusy}
+                disabled={!scheduleReady || medicationBusy || pushBusy}
                 value={time}
                 onChange={(event) => {
                   setTime(event.target.value)
@@ -573,7 +573,7 @@ function App() {
             </label>
           </p>
 
-          <button type="submit" disabled={!scheduleReady || medicationBusy || pushBusy || voiceBusy}>
+          <button type="submit" disabled={!scheduleReady || medicationBusy || pushBusy}>
             {medicationBusy ? 'Saving…' : 'Save schedule'}
           </button>
         </form>

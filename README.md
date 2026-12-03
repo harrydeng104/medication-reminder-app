@@ -101,6 +101,8 @@ the device's current single schedule, not a historical schedule snapshot.
 iOS may block automatic speech; the visible prompt and Start reminder button
 remain available. When a recall question finishes speaking, the app plays a
 short generated beep, then attempts Mandarin speech recognition automatically.
+There is a half-second pause before the beep; the tone lasts 250 milliseconds
+at gain 0.3 (device volume still controls audibility).
 This includes the retry question and manual Repeat prompt. Answer playback and
 correct-answer confirmation do not open the microphone. The existing Answer
 aloud and Done speaking controls remain as fallbacks. The beep uses Web Audio,
@@ -108,7 +110,16 @@ with no audio asset or dependency; it is enabled during Start reminder when the
 browser permits. If beep audio is blocked, listening is attempted without it.
 Microphone permission is still required and automatic startup needs device testing.
 Switching to caregiver settings or starting another speech/listening action
-invalidates pending speech-completion callbacks. Listening timers are unchanged.
+invalidates pending speech-completion callbacks and delayed beeps. Starting new
+speech aborts the previous recognition session without evaluating its answer.
+Listening allows 10 seconds for initial speech, then stops five seconds after
+the last speech-start or recognition update. This approximates silence from
+browser events rather than measuring microphone audio. Interim results extend
+that timer, but only final text is evaluated. A final medication match or help
+request stops listening immediately; other final answers are evaluated when
+listening ends. The one-minute overall limit remains. A missing end event after
+Stop is handled by aborting and releasing the session after 1.5 seconds. Browser
+errors and early termination remain possible; there is no automatic restart loop.
 If the schedule cannot load, automatic playback waits; caregiver setup or reload
 is needed to recover. No offline schedule copy is used.
 Service workers require HTTPS or a trusted localhost

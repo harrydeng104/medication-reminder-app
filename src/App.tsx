@@ -19,6 +19,7 @@ type RecognitionResultEvent = {
   results: {
     length: number
     [index: number]: {
+      isFinal: boolean
       [index: number]: { transcript: string }
     }
   }
@@ -35,6 +36,7 @@ type Recognition = {
   onend: (() => void) | null
   start: () => void
   stop: () => void
+  abort: () => void
 }
 
 type RecognitionConstructor = new () => Recognition
@@ -318,12 +320,15 @@ function App() {
   const finishListeningRef = useRef<((message: string) => void) | null>(null)
   const speechVersion = useRef(0)
   const beepAudio = useRef<AudioContext | null>(null)
+  const beepTimer = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     const version = speechVersion
     const audio = beepAudio
+    const delayedBeep = beepTimer
     return () => {
       version.current++
+      window.clearTimeout(delayedBeep.current)
       window.speechSynthesis?.cancel()
       void audio.current?.close().catch(() => {})
       audio.current = null
@@ -336,7 +341,7 @@ function App() {
         recognition.onresult = null
         recognition.onerror = null
         recognition.onend = null
-        recognition.stop()
+        try { recognition.abort() } catch { /* Already stopped. */ }
       }
     }
   }, [])
@@ -344,6 +349,7 @@ function App() {
   function startListening() {
     if (recognitionRef.current) return
     speechVersion.current++
+    window.clearTimeout(beepTimer.current)
 
     const speechWindow = window as Window & {
       SpeechRecognition?: RecognitionConstructor
@@ -365,7 +371,7 @@ function App() {
     const recognition = new SpeechRecognition()
     recognition.lang = 'zh-CN'
     recognition.continuous = true
-    recognition.interimResults = false
+    recognition.interimResults = true
 
     let sessionText = ''
     let recognitionFailed = false
@@ -374,45 +380,97 @@ function App() {
     setAnswerFeedback('')
     let endingMessage = '聆听已结束，您可以继续回答。 / Listening ended. You can continue.'
     let noSpeechTimer: number | undefined
+    let silenceTimer: number | undefined
     let maximumTimer: number | undefined
+    let finishTimer: number | undefined
+    let stopping = false
 
     function clearTimers() {
       window.clearTimeout(noSpeechTimer)
+      window.clearTimeout(silenceTimer)
       window.clearTimeout(maximumTimer)
+      window.clearTimeout(finishTimer)
+    }
+
+    function complete(forceAbort = false) {
+      if (recognitionRef.current !== recognition) return
+      clearTimers()
+      recognitionRef.current = null
+      finishListeningRef.current = null
+      recognition.onstart = null
+      recognition.onspeechstart = null
+      recognition.onresult = null
+      recognition.onerror = null
+      recognition.onend = null
+      if (forceAbort) {
+        try { recognition.abort() } catch { /* Already stopped. */ }
+      }
+      setListening(false)
+      setListeningStatus(endingMessage)
+      const evaluate = shouldEvaluateAnswer.current && !recognitionFailed
+      shouldEvaluateAnswer.current = false
+      if (evaluate) evaluateAnswer(sessionText)
     }
 
     function finish(message: string) {
+      if (recognitionRef.current !== recognition || stopping) return
+      stopping = true
       endingMessage = message
       clearTimers()
       setListeningStatus('正在结束聆听… / Finishing…')
-      recognition.stop()
+      // Some browsers omit onend after stop; do not leave controls stuck.
+      finishTimer = window.setTimeout(() => complete(true), 1_500)
+      try {
+        recognition.stop()
+      } catch {
+        complete(true)
+      }
+    }
+
+    function heardSpeech() {
+      window.clearTimeout(noSpeechTimer)
+      window.clearTimeout(silenceTimer)
+      silenceTimer = window.setTimeout(() => {
+        finish('回答已结束。 / Answer finished.')
+      }, 5_000)
     }
 
     clearListeningTimers.current = clearTimers
     finishListeningRef.current = finish
 
     recognition.onstart = () => {
+      if (recognitionRef.current !== recognition || stopping) return
       setListeningStatus('正在聆听… / Listening…')
       noSpeechTimer = window.setTimeout(() => {
         finish('未检测到语音，请再试一次。 / No speech detected. Please try again.')
-      }, 5_000)
+      }, 10_000)
       maximumTimer = window.setTimeout(() => {
         finish('已达到一分钟。您可以继续回答。 / One-minute limit reached. You can continue.')
       }, 60_000)
     }
     recognition.onspeechstart = () => {
-      window.clearTimeout(noSpeechTimer)
+      if (recognitionRef.current === recognition && !stopping) heardSpeech()
     }
     recognition.onresult = (event) => {
-      window.clearTimeout(noSpeechTimer)
+      if (recognitionRef.current !== recognition) return
       const phrases: string[] = []
+      const finalPhrases: string[] = []
       for (let index = 0; index < event.results.length; index++) {
         phrases.push(event.results[index][0].transcript)
+        if (event.results[index].isFinal) finalPhrases.push(event.results[index][0].transcript)
       }
-      sessionText = phrases.filter(Boolean).join(' ')
-      setTranscript(sessionText)
+      sessionText = finalPhrases.filter(Boolean).join(' ')
+      const heard = phrases.filter(Boolean).join(' ')
+      setTranscript(heard)
+      if (!stopping && heard.trim()) {
+        heardSpeech()
+        if (sessionText.trim() && classifyAnswer(sessionText, medication.phrase) !== 'unmatched') {
+          finish('回答已结束。 / Answer finished.')
+        }
+      }
     }
     recognition.onerror = (event) => {
+      if (recognitionRef.current !== recognition) return
       recognitionFailed = true
       clearTimers()
       endingMessage = ''
@@ -428,18 +486,9 @@ function App() {
           `语音识别失败，请再试一次。 / Speech recognition failed (${event.error}). Please try again.`,
         )
       }
+      complete(true)
     }
-    recognition.onend = () => {
-      clearTimers()
-      recognitionRef.current = null
-      finishListeningRef.current = null
-      setListening(false)
-      setListeningStatus(endingMessage)
-      if (shouldEvaluateAnswer.current && !recognitionFailed) {
-        shouldEvaluateAnswer.current = false
-        evaluateAnswer(sessionText)
-      }
-    }
+    recognition.onend = () => complete()
     recognitionRef.current = recognition
     setListening(true)
     setListeningStatus('正在开启麦克风… / Starting microphone…')
@@ -461,13 +510,32 @@ function App() {
     finishListeningRef.current?.('回答已结束。 / Answer finished.')
   }
 
+  function cancelListening() {
+    shouldEvaluateAnswer.current = false
+    clearListeningTimers.current()
+    finishListeningRef.current = null
+    const recognition = recognitionRef.current
+    recognitionRef.current = null
+    if (recognition) {
+      recognition.onstart = null
+      recognition.onspeechstart = null
+      recognition.onresult = null
+      recognition.onerror = null
+      recognition.onend = null
+      try { recognition.abort() } catch { /* Already stopped. */ }
+    }
+    setListening(false)
+    setListeningStatus('')
+  }
+
   function switchTab(nextTab: 'elder' | 'caregiver') {
     if (nextTab !== 'elder') {
       pendingReminder.current = false
       setNotificationPending(false)
       shouldEvaluateAnswer.current = false
       speechVersion.current++
-      if (recognitionRef.current) stopListening()
+      window.clearTimeout(beepTimer.current)
+      cancelListening()
       window.speechSynthesis?.cancel()
     }
     setActiveTab(nextTab)
@@ -480,8 +548,8 @@ function App() {
 
   function speak(text: string, english: string, afterSpeech?: () => void) {
     const version = ++speechVersion.current
-    shouldEvaluateAnswer.current = false
-    if (recognitionRef.current) stopListening()
+    window.clearTimeout(beepTimer.current)
+    cancelListening()
     setSpokenText(text)
     setSpokenEnglish(english)
     setSpeechError('')
@@ -523,6 +591,14 @@ function App() {
 
   function listenAfterBeep() {
     const version = speechVersion.current
+    window.clearTimeout(beepTimer.current)
+    beepTimer.current = window.setTimeout(() => {
+      if (version === speechVersion.current) playBeep()
+    }, 500)
+  }
+
+  function playBeep() {
+    const version = speechVersion.current
     const audio = beepAudio.current
     if (!audio || audio.state !== 'running') {
       startListening()
@@ -533,8 +609,9 @@ function App() {
       const volume = audio.createGain()
       tone.frequency.value = 880
       volume.gain.setValueAtTime(0, audio.currentTime)
-      volume.gain.linearRampToValueAtTime(0.15, audio.currentTime + 0.01)
-      volume.gain.linearRampToValueAtTime(0, audio.currentTime + 0.15)
+      volume.gain.linearRampToValueAtTime(0.3, audio.currentTime + 0.02)
+      volume.gain.setValueAtTime(0.3, audio.currentTime + 0.2)
+      volume.gain.linearRampToValueAtTime(0, audio.currentTime + 0.25)
       tone.connect(volume)
       volume.connect(audio.destination)
       tone.onended = () => {
@@ -543,7 +620,7 @@ function App() {
         if (version === speechVersion.current) startListening()
       }
       tone.start()
-      tone.stop(audio.currentTime + 0.15)
+      tone.stop(audio.currentTime + 0.25)
     } catch {
       startListening()
     }

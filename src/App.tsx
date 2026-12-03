@@ -316,9 +316,17 @@ function App() {
   const [listeningStatus, setListeningStatus] = useState('')
   const clearListeningTimers = useRef<() => void>(() => {})
   const finishListeningRef = useRef<((message: string) => void) | null>(null)
+  const speechVersion = useRef(0)
+  const beepAudio = useRef<AudioContext | null>(null)
 
   useEffect(() => {
+    const version = speechVersion
+    const audio = beepAudio
     return () => {
+      version.current++
+      window.speechSynthesis?.cancel()
+      void audio.current?.close().catch(() => {})
+      audio.current = null
       clearListeningTimers.current()
       finishListeningRef.current = null
       const recognition = recognitionRef.current
@@ -335,6 +343,7 @@ function App() {
 
   function startListening() {
     if (recognitionRef.current) return
+    speechVersion.current++
 
     const speechWindow = window as Window & {
       SpeechRecognition?: RecognitionConstructor
@@ -457,6 +466,7 @@ function App() {
       pendingReminder.current = false
       setNotificationPending(false)
       shouldEvaluateAnswer.current = false
+      speechVersion.current++
       if (recognitionRef.current) stopListening()
       window.speechSynthesis?.cancel()
     }
@@ -468,7 +478,8 @@ function App() {
 
   const reminderPrompt = '现在该吃药了。你记得该吃什么药吗？'
 
-  function speak(text: string, english: string) {
+  function speak(text: string, english: string, afterSpeech?: () => void) {
+    const version = ++speechVersion.current
     shouldEvaluateAnswer.current = false
     if (recognitionRef.current) stopListening()
     setSpokenText(text)
@@ -488,6 +499,9 @@ function App() {
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = 'zh-CN'
     utterance.rate = 0.85
+    utterance.onend = () => {
+      if (version === speechVersion.current) afterSpeech?.()
+    }
 
     utterance.onerror = (event) => {
       if (event.error !== 'canceled' && event.error !== 'interrupted') {
@@ -498,7 +512,45 @@ function App() {
     window.speechSynthesis.speak(utterance)
   }
 
+  function prepareBeep() {
+    try {
+      beepAudio.current ??= new AudioContext()
+      void beepAudio.current.resume().catch(() => {})
+    } catch {
+      // A blocked beep must not prevent microphone startup.
+    }
+  }
+
+  function listenAfterBeep() {
+    const version = speechVersion.current
+    const audio = beepAudio.current
+    if (!audio || audio.state !== 'running') {
+      startListening()
+      return
+    }
+    try {
+      const tone = audio.createOscillator()
+      const volume = audio.createGain()
+      tone.frequency.value = 880
+      volume.gain.setValueAtTime(0, audio.currentTime)
+      volume.gain.linearRampToValueAtTime(0.15, audio.currentTime + 0.01)
+      volume.gain.linearRampToValueAtTime(0, audio.currentTime + 0.15)
+      tone.connect(volume)
+      volume.connect(audio.destination)
+      tone.onended = () => {
+        tone.disconnect()
+        volume.disconnect()
+        if (version === speechVersion.current) startListening()
+      }
+      tone.start()
+      tone.stop(audio.currentTime + 0.15)
+    } catch {
+      startListening()
+    }
+  }
+
   function startReminder() {
+    prepareBeep()
     pendingReminder.current = false
     setNotificationPending(false)
     incorrectAttempts.current = 0
@@ -506,7 +558,7 @@ function App() {
     setAnswerFeedback('')
     setRecognitionError('')
     setReminderStarted(true)
-    speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?')
+    speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?', listenAfterBeep)
   }
 
   const openNotificationReminder = useEffectEvent(() => {
@@ -538,7 +590,7 @@ function App() {
 
   useEffect(() => {
     if (notificationPending && scheduleReady && medication.phrase && !pushBusy && !medicationBusy) {
-      const timer = window.setTimeout(() => playPendingReminder(), 2_000)
+      const timer = window.setTimeout(() => playPendingReminder(), 1_000)
       return () => window.clearTimeout(timer)
     }
   }, [notificationPending, scheduleReady, medication.phrase, pushBusy, medicationBusy])
@@ -566,7 +618,7 @@ function App() {
       incorrectAttempts.current += 1
       if (incorrectAttempts.current === 1) {
         setAnswerFeedback('未能匹配保存的药品名称，请再试一次。 / Could not match the saved medication phrase. Please try once more.')
-        speak('请再想一想，现在该吃什么药？', 'Please think again. Which medicine is scheduled now?')
+        speak('请再想一想，现在该吃什么药？', 'Please think again. Which medicine is scheduled now?', listenAfterBeep)
       } else {
         setAnswerFeedback('下面是本次安排的药品。 / Here is the scheduled medicine.')
         showAnswer()
@@ -680,7 +732,10 @@ function App() {
               <BilingualText text={`${spokenText} / ${spokenEnglish}`} />
             </p>
 
-            <button type="button" onClick={() => speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?')}>
+            <button type="button" onClick={() => {
+              prepareBeep()
+              speak(reminderPrompt, 'It is time for your medication. Do you remember which medicine?', listenAfterBeep)
+            }}>
               <BilingualText text="重复提醒 / Repeat prompt" />
             </button>
 

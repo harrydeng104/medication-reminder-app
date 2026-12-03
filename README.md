@@ -91,7 +91,7 @@ generic bilingual reminder. Tapping a notification focuses an existing app
 window or opens the app. On a tap, the worker sends the existing window an
 `open-reminder` message, or opens a new window with `?reminder=1`. React consumes
 the flag, closes caregiver settings, and attempts the spoken reminder after a
-two-second pause once its schedule is loaded. Manual Start reminder remains
+one-second pause once its schedule is loaded. Manual Start reminder remains
 immediate. All speech uses rate `0.85` for slower playback. Starting manually,
 entering caregiver settings, or unmounting cancels a pending delayed start.
 Receiving a push alone does not change the screen or speak.
@@ -99,7 +99,16 @@ This also applies to manual test-notification taps. The flag contains no secrets
 acknowledgement still happens separately in the worker. The app currently uses
 the device's current single schedule, not a historical schedule snapshot.
 iOS may block automatic speech; the visible prompt and Start reminder button
-remain available. Automatic microphone input is not included in this revision.
+remain available. When a recall question finishes speaking, the app plays a
+short generated beep, then attempts Mandarin speech recognition automatically.
+This includes the retry question and manual Repeat prompt. Answer playback and
+correct-answer confirmation do not open the microphone. The existing Answer
+aloud and Done speaking controls remain as fallbacks. The beep uses Web Audio,
+with no audio asset or dependency; it is enabled during Start reminder when the
+browser permits. If beep audio is blocked, listening is attempted without it.
+Microphone permission is still required and automatic startup needs device testing.
+Switching to caregiver settings or starting another speech/listening action
+invalidates pending speech-completion callbacks. Listening timers are unchanged.
 If the schedule cannot load, automatic playback waits; caregiver setup or reload
 is needed to recover. No offline schedule copy is used.
 Service workers require HTTPS or a trusted localhost

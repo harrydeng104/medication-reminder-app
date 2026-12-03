@@ -60,7 +60,7 @@ a fresh transcript for each attempt. Initial silence has a
 Each started session has a
 60-second limit. The browser can end recognition earlier. Bilingual Mandarin and
 English controls/status explain when listening starts or ends; no silence
-countdown or automatic restart is implemented. Timers are cleared on stop, error,
+countdown is implemented. Timers are cleared on stop, error,
 end, or component cleanup. Permission and recognition failures are shown
 on screen. Listed Mandarin help expressions reveal the answer first. Medication
 matching accepts the normalized saved phrase within the recognized answer;
@@ -72,11 +72,14 @@ be ambiguous; this is not a guarantee for every homophone or medication name.
 Unmatched final text gets one retry
 before the configured answer is provided. This is a basic heuristic without
 negation handling or general intent understanding; it can misclassify responses.
-Empty/failed sessions do not count as unmatched answers. Showing the answer
-cancels pending evaluation; a new reminder resets retries. Automatic retry for
-silence or a browser abort is not implemented yet.
-The app does not save audio or transcripts. The separate final-product behavior
-for two unclear-recognition attempts has not yet been implemented.
+Incorrect final answers, empty answers, and unexpected browser `no-speech` or
+`aborted` errors share a two-attempt total. The first unsuccessful attempt speaks
+one retry question and starts listening again; the second provides the configured
+answer without opening the microphone. Recoverable errors do not show a technical
+error message. Denied permission and other technical errors keep their existing
+error path. Backgrounding, caregiver navigation, Show answer, and explicit
+cancellation do not trigger recovery. A new Start reminder resets the counter.
+The app does not save audio or transcripts outside the in-memory diagnostics.
 Browser recognition may send audio to its provider's service; it is not guaranteed
 to run locally. Speech recognition and synthesis still use browser APIs;
 `pinyin-pro` is used only for text matching. No paid speech integration is used.
@@ -154,8 +157,9 @@ that timer, but only final text is evaluated. A final medication match or help
 request stops listening immediately; other final answers are evaluated when
 listening ends. The one-minute overall limit remains. A missing end event after
 Stop is handled by aborting and releasing the session after 1.5 seconds. Browser
-errors and early termination remain possible; there is no automatic restart loop.
-If the schedule cannot load, automatic playback waits; caregiver setup or reload
+errors and early termination remain possible. Recovery is bounded to one retry,
+with no third listening attempt unless the user presses Start reminder again.
+If the schedule cannot load, Start reminder stays disabled; caregiver setup or reload
 is needed to recover. No offline schedule copy is used.
 Service workers require HTTPS or a trusted localhost
 environment. The owner has verified Home Screen launching on the test phone.

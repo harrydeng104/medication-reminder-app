@@ -336,7 +336,7 @@ function App() {
   const [spokenText, setSpokenText] = useState('')
   const [spokenEnglish, setSpokenEnglish] = useState('')
   const [answerFeedback, setAnswerFeedback] = useState('')
-  const incorrectAttempts = useRef(0)
+  const unsuccessfulAttempts = useRef(0)
   const shouldEvaluateAnswer = useRef(false)
   const [speechError, setSpeechError] = useState('')
   const recognitionRef = useRef<Recognition | null>(null)
@@ -548,7 +548,8 @@ function App() {
       recognitionStage.current = forceAbort ? 'aborted' : 'ended'
       traceSpeech(forceAbort ? 'Recognition released by abort' : 'Recognition ended')
       setListeningStatus(endingMessage)
-      const evaluate = shouldEvaluateAnswer.current && !recognitionFailed
+      const evaluate = shouldEvaluateAnswer.current && !recognitionFailed &&
+        document.visibilityState === 'visible'
       shouldEvaluateAnswer.current = false
       if (evaluate) {
         updateAttempt({
@@ -641,6 +642,15 @@ function App() {
       recognitionStage.current = `error:${event.error}`
       traceSpeech(`Recognition error: ${event.error}`)
       updateAttempt({ outcome: `Recognition error: ${event.error}` }, attemptId)
+      if (
+        (event.error === 'no-speech' || event.error === 'aborted') &&
+        document.visibilityState === 'visible'
+      ) {
+        // Preserve a final answer if the browser reports an error during our stop.
+        if (!stopping) sessionText = ''
+        complete(true)
+        return
+      }
       recognitionFailed = true
       clearTimers()
       endingMessage = ''
@@ -773,7 +783,7 @@ function App() {
 
   function startReminder() {
     beginAttempt('manual')
-    incorrectAttempts.current = 0
+    unsuccessfulAttempts.current = 0
     setTranscript('')
     setAnswerFeedback('')
     setRecognitionError('')
@@ -808,13 +818,13 @@ function App() {
   }, [])
 
   function showAnswer() {
-    incorrectAttempts.current = 0
+    unsuccessfulAttempts.current = 0
     speak(`现在该吃的是：${medication.phrase}。`, `The scheduled medicine is: ${medication.phrase}.`)
   }
 
   function evaluateAnswer(text: string) {
     if (!text.trim()) {
-      setAnswerFeedback('没有识别到回答，请再试一次。 / No answer recognized. Please try again.')
+      retryOrShowAnswer(true)
       return
     }
 
@@ -823,20 +833,34 @@ function App() {
       setAnswerFeedback('下面是本次安排的药品。 / Here is the scheduled medicine.')
       showAnswer()
     } else if (result === 'correct') {
-      incorrectAttempts.current = 0
+      unsuccessfulAttempts.current = 0
       setAnswerFeedback('回答正确。 / Correct answer.')
       speak('对，这是本次安排的药。', 'Yes, that is the scheduled medicine.')
     } else {
-      incorrectAttempts.current += 1
-      if (incorrectAttempts.current === 1) {
-        beginAttempt('manual / automatic retry')
-        setAnswerFeedback('未能匹配保存的药品名称，请再试一次。 / Could not match the saved medication phrase. Please try once more.')
-        speak('请再想一想，现在该吃什么药？', 'Please think again. Which medicine is scheduled now?', listenAfterPrompt)
-      } else {
-        setAnswerFeedback('下面是本次安排的药品。 / Here is the scheduled medicine.')
-        showAnswer()
-      }
+      retryOrShowAnswer(false)
     }
+  }
+
+  function retryOrShowAnswer(noAnswer: boolean) {
+    unsuccessfulAttempts.current += 1
+    if (unsuccessfulAttempts.current >= 2) {
+      setAnswerFeedback('下面是本次安排的药品。 / Here is the scheduled medicine.')
+      showAnswer()
+      return
+    }
+
+    beginAttempt('manual / automatic retry')
+    setRecognitionError('')
+    setAnswerFeedback(noAnswer
+      ? '没有听清，请再说一次。 / I did not catch that. Please try once more.'
+      : '未能匹配保存的药品名称，请再试一次。 / Could not match the saved medication phrase. Please try once more.')
+    speak(
+      noAnswer ? '没有听清，请再说一次。现在该吃什么药？' : '请再想一想，现在该吃什么药？',
+      noAnswer
+        ? 'I did not catch that. Please say again: which medicine is scheduled?'
+        : 'Please think again. Which medicine is scheduled now?',
+      listenAfterPrompt,
+    )
   }
 
   async function saveMedication(event: React.SubmitEvent<HTMLFormElement>) {

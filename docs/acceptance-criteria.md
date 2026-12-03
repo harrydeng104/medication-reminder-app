@@ -11,7 +11,7 @@ Each [product requirement](requirements.md) has one acceptance entry with its re
 | AC-FR-003 | FR-003 | Recording, playback, and Mandarin recognition work, with saved transcripts linked to reminder interactions. Audio and transcripts are automatically deleted within 14 days of creation and cannot subsequently be retrieved or played. |
 | AC-FR-004 | FR-004 | Each sensor opening of the single box creates one event containing only its actual timestamp, labeled as an opening rather than confirmed medication intake. Events never expire automatically; removal requires authorized database administration, with no in-app deletion control required. |
 | AC-FR-005 | FR-005 | The elder and caregiver can concurrently review shared reminder interactions and opening history from geographically separate devices and see when information was last synchronized. No caregiver event alert is required. |
-| AC-FR-006 | FR-006 | Prompts can be repeated and help requested in Mandarin or on screen. Mandarin responses expressing uncertainty, inability to recall, or a request for help produce the scheduled answer without requiring an exact phrase. Unclear speech prompts another attempt; after two unclear attempts the answer is offered automatically. Denied microphone access produces an explanation while on-screen help and unaffected features remain usable. |
+| AC-FR-006 | FR-006 | Prompts can be repeated and help requested in Mandarin or on screen. Mandarin responses expressing uncertainty, inability to recall, or a request for help produce the scheduled answer without requiring an exact phrase. Incorrect, unclear, or empty answers and unexpected recognition aborts share a two-attempt total: after the first, ask again and restart listening; after the second, provide the scheduled answer without further listening. Initial silence is allowed for 10 seconds unless the browser ends capture earlier. Permission denial, other technical errors, explicit cancellation, backgrounding, caregiver navigation, and requesting the answer do not trigger a retry. Denied microphone access produces an explanation while on-screen help and unaffected features remain usable. |
 
 ## Non-functional requirements
 
@@ -26,8 +26,7 @@ Each [product requirement](requirements.md) has one acceptance entry with its re
 ## Outstanding details
 
 - Validate caregiver-entered familiar medication phrases and acceptable variants
-  with the stakeholder. A clearly incorrect medication answer gets one retry
-  before the configured answer is provided; this provisional rule is separate
-  from the two-attempt unclear-recognition rule in AC-FR-006.
+  with the stakeholder. Incorrect and unclear answers share the two-attempt
+  total in AC-FR-006; their limits are not separate.
 - Define offline notification acknowledgement and enforcement of audio/transcript deletion across offline devices and backups.
 - One-time installation of the web app to the Home Screen is acceptable. Specific browser/OS versions remain undecided.

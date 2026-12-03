@@ -41,14 +41,17 @@ multiple households.
   when configuring a schedule; it need not be the official medication name.
   Stakeholder confirmation of actual phrases and acceptable variants is pending.
   A reference voice recording is an optional idea, not a requirement.
-- For a clearly recognized but incorrect medication answer, allow one retry,
-  then provide the configured answer if the retry is also incorrect. This is a
-  provisional choice pending stakeholder feedback and is separate from the
-  two-attempt limit for unclear recognition.
+- Use one shared two-attempt total per reminder interaction for incorrect
+  answers, unclear or empty answers, and unexpected recognition aborts. After the
+  first unsuccessful attempt, ask again and restart listening; after the second,
+  provide the configured answer. Allow 10 seconds for initial speech. Denied
+  permission, other technical errors, leaving the app, caregiver navigation, and
+  requesting the answer shall not trigger an automatic retry. A new manually
+  started interaction resets the limit. This shared limit was agreed on
+  December 3, 2026, replacing the separate incorrect/unclear attempt limits.
 - Send the single follow-up notification 10 minutes after the initial reminder
   if its notification has not been opened.
-- After two unsuccessful speech attempts caused by unclear recognition, offer
-  the scheduled answer automatically. Help remains available at any time.
+- Help remains available at any time.
 - Box-opening history shall not be automatically deleted. If removal is needed,
   it may be performed manually through authorized database administration; an
   in-app history deletion feature is not required.

@@ -47,15 +47,17 @@ data is cleared; it is not shared across devices or synchronized between open
 tabs. Load/save failures are shown on screen. No physical sensor is connected.
 
 After saving a medication, Start reminder displays and speaks a Mandarin recall
-prompt using browser speech synthesis with `zh-CN`. Repeat prompt replays the
-question; Show answer displays and speaks the saved medication phrase. Visible
+prompt using browser speech synthesis with `zh-CN`. Show answer displays and
+speaks the saved medication phrase. Repeat prompt, Answer aloud, and Done speaking
+have been removed from the elder interface. Visible
 text remains available if speech is unsupported or reports an error. Actual voice
 availability and playback on iPhone/iPad have not yet been verified.
 
-Answer aloud starts browser-provided Mandarin recognition and displays recognized
-text; Done speaking ends capture. Continuous recognition collects multiple phrases
-within each session, starting a fresh transcript for each attempt. Initial silence has a
-5-second limit, canceled when speech is detected; each started session has a
+After a question finishes, browser-provided Mandarin recognition starts automatically.
+Continuous recognition collects multiple phrases within each session, starting
+a fresh transcript for each attempt. Initial silence has a
+10-second limit; after speech starts, a five-second inactivity timer applies.
+Each started session has a
 60-second limit. The browser can end recognition earlier. Bilingual Mandarin and
 English controls/status explain when listening starts or ends; no silence
 countdown or automatic restart is implemented. Timers are cleared on stop, error,
@@ -70,8 +72,9 @@ be ambiguous; this is not a guarantee for every homophone or medication name.
 Unmatched final text gets one retry
 before the configured answer is provided. This is a basic heuristic without
 negation handling or general intent understanding; it can misclassify responses.
-Empty/failed sessions do not count as unmatched answers. Replaying a prompt or
-showing the answer cancels pending evaluation; a new reminder resets retries.
+Empty/failed sessions do not count as unmatched answers. Showing the answer
+cancels pending evaluation; a new reminder resets retries. Automatic retry for
+silence or a browser abort is not implemented yet.
 The app does not save audio or transcripts. The separate final-product behavior
 for two unclear-recognition attempts has not yet been implemented.
 Browser recognition may send audio to its provider's service; it is not guaranteed
@@ -96,30 +99,32 @@ The app registers `public/sw.js` to receive push messages and display a
 generic bilingual reminder. Tapping a notification focuses an existing app
 window or opens the app. On a tap, the worker sends the existing window an
 `open-reminder` message, or opens a new window with `?reminder=1`. React consumes
-the flag, closes caregiver settings, and attempts the spoken reminder after a
-one-second pause once its schedule is loaded. Manual Start reminder remains
-immediate. All speech uses rate `0.85` for slower playback and explicit volume
-`1`, the API maximum (device volume remains separate). Starting manually,
-entering caregiver settings, or unmounting cancels a pending delayed start.
+the flag and opens the elder reminder screen. For an existing window, it also
+cancels the prior interaction and closes caregiver settings. Every reminder now
+requires pressing Start reminder, including subsequent notifications in an
+already-active page session. Notification taps never start speech or microphone
+capture. Start reminder is enabled once the device's schedule is loaded and
+plays speech directly from the button tap. All speech uses rate `0.85` and volume
+`1`, the API maximum (device volume remains separate). There is no automatic
+notification-start timer.
 Receiving a push alone does not change the screen or speak.
 This also applies to manual test-notification taps. The flag contains no secrets;
 acknowledgement still happens separately in the worker. The app currently uses
 the device's current single schedule, not a historical schedule snapshot.
-iOS may block automatic speech; the visible prompt and Start reminder button
-remain available. When a recall question finishes speaking, the app waits half
+The visible prompt remains available during the interaction. When a recall
+question finishes speaking, the app waits half
 a second, then attempts Mandarin speech recognition automatically. No custom
 beep is played; the device may provide its own microphone activation sound.
-This includes the retry question and manual Repeat prompt. Answer playback and
-correct-answer confirmation do not open the microphone. The existing Answer
-aloud and Done speaking controls remain as fallbacks.
+This includes the retry question. Answer playback and correct-answer confirmation
+do not open the microphone. Start reminder and Show answer are the remaining
+elder interaction controls; the three manual speech controls have been removed.
 Microphone permission is still required and automatic startup needs device testing.
 Switching to caregiver settings or starting another speech/listening action
 invalidates pending speech-completion callbacks and delayed microphone startup. Starting new
 speech aborts the previous recognition session without evaluating its answer.
 Hiding the app or leaving the page also cancels speech, recognition, and pending
-starts. Ordinary reopening does not resume an old interaction; a fresh notification
-tap or manual action is needed. Notification taps received while the app is
-backgrounded wait for the page to become visible before the one-second delay.
+starts. Ordinary reopening does not resume an old interaction. A notification
+tap opens the reminder screen, and the user presses Start reminder to begin.
 The current speech utterance is retained until completion/error or cancellation;
 cancelled playback cannot trigger listening later. Caregiver Speech diagnostics
 shows the last 40 timestamped lifecycle events in localStorage, without medication
@@ -135,7 +140,7 @@ pending" describes the interval between a start request and recognition starting
 not confirmation that a popup is visible. A reload marker alone does not prove
 a crash. Cancellation behavior is unchanged; this update gathers evidence only.
 The same diagnostics section also preserves the last two question/answer attempts
-in memory, including manual/notification origin, automatic retry, a snapshot of
+in memory, including manual start or automatic retry, a snapshot of
 the saved phrase, last provisional text, final text, whether the browser supplied
 a final result, and the last observed stage or matching outcome. Normalized phrase
 and final text show the character-comparison inputs. Retries do not clear the

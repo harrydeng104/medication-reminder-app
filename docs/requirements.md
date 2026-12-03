@@ -19,7 +19,7 @@ multiple households.
 | ID | Name | Requirement |
 | --- | --- | --- |
 | FR-001 | Medication configuration | The system shall permit only the authorized caregiver to create or edit medication names, reminder schedules, and associated medication-box configuration. |
-| FR-002 | Reminder and recall interaction | The system shall deliver a push-style notification at each scheduled medication time, including when the application is not open or the device is locked. If the reminder goes unanswered, it shall send one follow-up after a configurable or agreed interval and no further reminders for that scheduled occurrence. The reminder interaction shall prompt the primary user in spoken Mandarin to recall the scheduled medication, accept a spoken answer or verbal request for help, and provide a predefined response based on the configured schedule. |
+| FR-002 | Reminder and recall interaction | The system shall deliver a push-style notification at each scheduled medication time, including when the application is not open or the device is locked. An unfinished reminder shall receive at most one follow-up after the agreed interval. The reminder interaction shall begin through an explicit Start/Resume control, prompt the primary user in spoken Mandarin to recall the scheduled medication, accept a spoken answer or verbal request for help, and provide a predefined response based on the configured schedule. |
 | FR-003 | Voice records | The system shall support microphone recording, audio playback, Mandarin speech recognition, and saved transcripts linked to the relevant reminder interaction. Audio recordings and text transcripts shall be automatically deleted no later than 14 days after their creation. |
 | FR-004 | Box-opening records | The system shall receive medication-box sensor events and record each opening's timestamp for a single medication box; box IDs, source labels, and unique event IDs are not required. An opening shall not be presented as confirmation that medication was taken. |
 | FR-005 | Shared history | The system shall allow the primary user and caregiver to review reminder interactions and box-opening history concurrently from geographically separate devices, with an indication of when information was last synchronized. |
@@ -49,8 +49,22 @@ multiple households.
   requesting the answer shall not trigger an automatic retry. A new manually
   started interaction resets the limit. This shared limit was agreed on
   December 3, 2026, replacing the separate incorrect/unclear attempt limits.
-- Send the single follow-up notification 10 minutes after the initial reminder
-  if its notification has not been opened.
+- Until first Start, the single follow-up is due 10 minutes after the scheduled
+  time. First Start moves that deadline to 10 minutes after starting; Resume
+  does not reset it. Completion suppresses the pending follow-up. Opening alone
+  does not suppress it. A follow-up already sent is never replaced by another.
+- Only a due, unfinished scheduled occurrence may be started. Leaving the app
+  cancels speech/listening; returning or fully reopening restores the occurrence
+  with Resume while it remains unfinished and before the next scheduled reminder.
+  Resume restarts the question with a fresh two-attempt allowance. No interaction
+  resumes automatically. A later reminder supersedes the previous one.
+- Confirming a correct answer or providing the configured answer (including help
+  and the two-attempt fallback) completes the recall interaction. Completion is
+  separate from medication intake. Each occurrence retains its configured phrase
+  so later schedule edits do not change an interaction already in progress.
+- A follow-up received or tapped during the same active interaction shall not
+  interrupt speech/listening or reset its attempts. These lifecycle decisions
+  replace the earlier notification-opening rule as agreed on December 3, 2026.
 - Help remains available at any time.
 - Box-opening history shall not be automatically deleted. If removal is needed,
   it may be performed manually through authorized database administration; an
@@ -76,11 +90,10 @@ multiple households.
 5. Record any box opening as a separate event. Neither a spoken answer nor a box
    opening establishes that medication was taken.
 
-Opening a reminder notification counts as answering that scheduled reminder and
-suppresses its follow-up notification. This acknowledgement does not establish
-that the voice interaction was completed or medication was taken. Opening either
-the initial notification or its follow-up acknowledges the same scheduled
-reminder occurrence.
+Opening either notification acknowledges the same scheduled occurrence, but does
+not complete the recall interaction or suppress its follow-up. Start and
+completion are recorded separately. None of these records establishes that
+medication was taken.
 
 ## Technology preferences and access approach
 

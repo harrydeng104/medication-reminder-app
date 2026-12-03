@@ -69,6 +69,9 @@
 
 - The app uses React, TypeScript, and Vite with application code in src/ and
   static public assets in public/. dist/ is generated production output.
+- Reminder occurrence loading and persistence live in src/useActiveReminder.ts;
+  speech interaction and views remain in src/App.tsx. Supabase function source
+  and manually applied SQL migrations live in supabase/.
 - Install: npm install (npm ci for a clean install from package-lock.json).
 - Develop: npm run dev. Build and type-check: npm run build.
 - Lint: npm run lint (Oxlint). Preview a built app: npm run preview.

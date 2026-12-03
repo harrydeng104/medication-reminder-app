@@ -102,18 +102,20 @@ The app registers `public/sw.js` to receive push messages and display a
 generic bilingual reminder. Tapping a notification focuses an existing app
 window or opens the app. On a tap, the worker sends the existing window an
 `open-reminder` message, or opens a new window with `?reminder=1`. React consumes
-the flag and opens the elder reminder screen. For an existing window, it also
-cancels the prior interaction and closes caregiver settings. Every reminder now
-requires pressing Start reminder, including subsequent notifications in an
+the flag and opens the elder reminder screen. For an existing window, it closes
+caregiver settings and reloads the active occurrence. Reloading the same occurrence
+does not interrupt ongoing speech/listening or reset attempts. Every reminder
+requires pressing Start reminder or Resume reminder, including notifications in an
 already-active page session. Notification taps never start speech or microphone
-capture. Start reminder is enabled once the device's schedule is loaded and
+capture. Start/Resume is offered only for a due, unfinished scheduled occurrence and
 plays speech directly from the button tap. All speech uses rate `0.85` and volume
 `1`, the API maximum (device volume remains separate). There is no automatic
 notification-start timer.
 Receiving a push alone does not change the screen or speak.
 This also applies to manual test-notification taps. The flag contains no secrets;
-acknowledgement still happens separately in the worker. The app currently uses
-the device's current single schedule, not a historical schedule snapshot.
+acknowledgement still happens separately in the worker. Each occurrence snapshots
+its configured medication phrase and next scheduled cutoff.
+The current UI still supports one daily schedule per device.
 The visible prompt remains available during the interaction. When a recall
 question finishes speaking, the app waits half
 a second, then attempts Mandarin speech recognition automatically. No custom
@@ -126,8 +128,15 @@ Switching to caregiver settings or starting another speech/listening action
 invalidates pending speech-completion callbacks and delayed microphone startup. Starting new
 speech aborts the previous recognition session without evaluating its answer.
 Hiding the app or leaving the page also cancels speech, recognition, and pending
-starts. Ordinary reopening does not resume an old interaction. A notification
-tap opens the reminder screen, and the user presses Start reminder to begin.
+starts, and returns the interaction to its inactive screen. An unfinished occurrence
+is restored from Supabase after backgrounding, reloading, or fully reopening.
+Resume reminder restarts the question with a fresh two-attempt allowance; it does
+not resume midway through audio or change the first-start timestamp. An occurrence
+stops being active on completion or at the next scheduled time (including DST).
+No expiry duration is configured by the caregiver. "No active reminder" is shown
+otherwise. Active state is checked every 30 seconds while visible, on foregrounding,
+when connectivity returns, and after notification taps. A local cutoff timer stops
+an interaction when its occurrence expires. Offline starts/resumption are unavailable.
 The current speech utterance is retained until completion/error or cancellation;
 cancelled playback cannot trigger listening later. Caregiver Speech diagnostics
 shows the last 40 timestamped lifecycle events in localStorage, without medication
@@ -170,7 +179,7 @@ permission and registers the installation through the configured Supabase
 `smart-service` function; Send test notification requests a generic test push.
 Only the function URL and public VAPID key are embedded in the app. The backend
 table, function, and secrets must be configured separately. During caregiver
-registration, the app saves the device ID and its read-only token in localStorage.
+registration, the app saves the device ID and its device-access token in localStorage.
 On reopening, it uses these to load that device's current schedule automatically.
 The caregiver credential remains in memory and is still required for edits,
 registration, and test pushes. Clearing browser storage requires setup again.
@@ -188,9 +197,10 @@ new schedule flow; GitHub Pages deployment does not update Supabase functions.
 Before deploying this revision, run `supabase/device-access.sql` once in the
 Supabase SQL editor. Then deploy the function, deploy the frontend, and perform
 caregiver registration once on each existing installation to save its read token.
-The `load-device-schedule` action permits reading only the matching device's
-enabled schedule; it cannot edit schedules, register devices, or send pushes.
-Treat the saved token as a password for schedule viewing. To revoke it, change
+The device token permits reading its own schedule/active reminder and recording
+that reminder's start/completion. It cannot edit schedules, register devices, or
+send pushes. The existing database column is still named `read_token`.
+Treat the saved token as a password for device access. To revoke it, change
 that row's `read_token` in Supabase; the device will need setup again. No token
 is placed in notification URLs or logs. Full user sign-in remains unfinished.
 It adds `load-schedule` alongside `save-schedule`, registration, and test sending.
@@ -214,23 +224,56 @@ The acknowledgement/follow-up revision requires the added
 occurrence-scoped token in the encrypted payload; visible text stays generic.
 The worker posts acknowledgement when a notification is tapped, without the
 caregiver test credential. This records notification opening, not completion of
-speech or medication intake. The scheduler conditionally claims one follow-up
-10 minutes after the scheduled occurrence, with a five-minute catch-up window.
-Acknowledged occurrences and disabled schedules suppress pending follow-ups.
+speech or medication intake. Opening no longer cancels the follow-up. Until first
+Start, its deadline is scheduled time plus 10 minutes. First Start replaces that
+deadline with start time plus 10 minutes; Resume preserves it. The existing job
+claims at most one follow-up, with a five-minute catch-up window. Completion,
+expiry, a newer occurrence, and disabled schedules suppress pending follow-ups.
 Opening either notification acknowledges the same occurrence. Test pushes have
 no occurrence and do not acknowledge anything. No third send is scheduled.
 
-Offline/failed acknowledgement is not queued for later retry, so a follow-up may
-still arrive. An already claimed/in-transit follow-up cannot reliably be canceled.
+Offline/failed acknowledgement is not queued for later retry. Completion is recorded
+when a correct response is confirmed on screen or the configured answer is shown
+(including help or the two-attempt fallback). This is interaction completion only.
+Start/completion writes use keepalive fetch; failed writes are explained and the
+local interaction is invalidated. They are not queued for offline retry. Speech
+starts synchronously from the button while the server records first Start; if
+the server rejects the occurrence, the local interaction is cancelled. An already
+claimed/in-transit follow-up cannot reliably be cancelled, including a race with
+first Start or completion after the scheduler has claimed it.
 Failed/interrupted follow-ups are not automatically retried; inspect occurrence
-status when investigating failures. Deploy the backend from this repository to
-Supabase, then deploy the worker via GitHub Pages. Close/reopen the installed app
-to allow the updated worker to activate before testing with newly scheduled
-notifications; older notifications have no acknowledgement token. This revision
-has been deployed to Supabase by the owner; the worker requires Pages deployment and on-device verification.
+status when investigating failures. Earlier notification/acknowledgement behavior
+was tested by the owner. The lifecycle revision requires the deployment below;
+its Supabase and iPhone behavior has not yet been verified.
 The `medication_schedules` table must already exist with the schema discussed
 during setup and SELECT/INSERT/UPDATE grants for `service_role`. JWT verification
 remains off for this temporary function because it checks the test credential.
+Device interaction actions validate the saved device token; SQL functions are
+executable only by `service_role`, not anonymous or authenticated browser roles.
+
+### Deploy and check reminder restoration
+
+1. Run `supabase/reminder-lifecycle.sql` once in the Supabase SQL editor, after
+   the existing schedule, occurrence, and device-access setup. It adds four
+   occurrence columns and three service-only SQL functions; it preserves history.
+2. Replace and deploy `smart-service/index.ts` from this repository.
+3. Deploy the frontend to Pages. Existing device registrations remain valid;
+   the cron schedule and secrets do not change.
+4. Create a new future scheduled occurrence for testing. Earlier rows lack the
+   new phrase/cutoff snapshots and deliberately cannot be started or resumed.
+   A manual test push does not create an active occurrence.
+
+Check No active reminder before the due time, then Start on a due occurrence.
+Leave/reopen while unfinished: it should offer Resume with the same `started_at`.
+Full closing/reopening should restore that state after an online fetch. Correct
+answers, help, and two failed attempts should set `completed_at` and remove the
+Start/Resume action. At the next scheduled occurrence, an older unfinished one
+must not reappear. If first Start is five minutes after the scheduled time, the
+follow-up should be due 15 minutes after the original time, unless completed.
+Tapping a follow-up during a visible active interaction must not reset its speech,
+microphone, or attempts. SQL and mocked frontend/Edge Function checks cannot
+establish actual device behavior; verify these on the target phone.
+
 This screen supports one enabled schedule per subscription and reports an error
 if multiple records exist, rather than arbitrarily editing one. Caregiver access
 from another device without registering it as a notification target is not yet

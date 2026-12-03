@@ -70,16 +70,10 @@ Deno.serve(async (request) => {
         .is('acknowledged_at', null)
       if (acknowledgeError) throw acknowledgeError
 
-      const { error: skipError } = await database
-        .from('reminder_occurrences')
-        .update({ followup_status: 'skipped' })
-        .eq('id', occurrence.id)
-        .eq('followup_status', 'pending')
-      if (skipError) throw skipError
       return reply({ acknowledged: true })
     }
 
-    if (body.action === 'load-device-schedule') {
+    if (['load-device-schedule', 'load-active-reminder', 'start-reminder', 'complete-reminder'].includes(body.action)) {
       if (
         typeof body.subscriptionId !== 'string' || !uuidPattern.test(body.subscriptionId) ||
         typeof body.readToken !== 'string' || !uuidPattern.test(body.readToken)
@@ -90,6 +84,25 @@ Deno.serve(async (request) => {
         .eq('id', body.subscriptionId).eq('read_token', body.readToken).maybeSingle()
       if (deviceError) throw deviceError
       if (!device) return reply({ error: 'Unauthorized' }, 401)
+
+      if (body.action !== 'load-device-schedule') {
+        const action = body.action === 'load-active-reminder' ? 'load'
+          : body.action === 'start-reminder' ? 'start' : 'complete'
+        if (action !== 'load' && (
+          typeof body.occurrenceId !== 'string' || !uuidPattern.test(body.occurrenceId)
+        )) return reply({ error: 'Invalid occurrence ID' }, 400)
+
+        const { data, error } = await database.rpc('reminder_state', {
+          p_subscription_id: device.id,
+          p_action: action,
+          p_occurrence_id: action === 'load' ? null : body.occurrenceId,
+        })
+        if (error) throw error
+        if (action !== 'load' && data.inactive) {
+          return reply({ error: 'This reminder is no longer active.' }, 409)
+        }
+        return reply(data)
+      }
 
       const { data, error } = await database.from('medication_schedules')
         .select('id, medication_phrase, reminder_time, time_zone')
@@ -228,16 +241,10 @@ Deno.serve(async (request) => {
           if (earlier.date === local.date && earlier.time === local.time) continue
 
           const { data: occurrence, error: claimError } = await database
-            .from('reminder_occurrences')
-            .upsert({
-              schedule_id: schedule.id,
-              scheduled_for: due.toISOString(),
-              status: 'sending',
-            }, {
-              onConflict: 'schedule_id,scheduled_for',
-              ignoreDuplicates: true,
+            .rpc('create_reminder_occurrence', {
+              p_schedule_id: schedule.id,
+              p_scheduled_for: due.toISOString(),
             })
-            .select('id, acknowledgement_token')
             .maybeSingle()
 
           if (claimError) throw claimError
@@ -285,9 +292,9 @@ Deno.serve(async (request) => {
         .select('id, schedule_id, acknowledgement_token')
         .eq('status', 'accepted')
         .eq('followup_status', 'pending')
-        .is('acknowledged_at', null)
+        .is('completed_at', null)
+        .gt('expires_at', new Date(now).toISOString())
         .lte('scheduled_for', new Date(now - 10 * 60_000).toISOString())
-        .gte('scheduled_for', new Date(now - 15 * 60_000).toISOString())
       if (followupError) throw followupError
 
       let followupAccepted = 0
@@ -302,14 +309,9 @@ Deno.serve(async (request) => {
           continue
         }
 
-        // The conditional update lets only one concurrent run claim the send.
+        // The database rechecks first-start/completion state while claiming.
         const { data: claimed, error: claimError } = await database
-          .from('reminder_occurrences')
-          .update({ followup_status: 'sending' })
-          .eq('id', followup.id)
-          .eq('followup_status', 'pending')
-          .is('acknowledged_at', null)
-          .select('id')
+          .rpc('claim_reminder_followup', { p_occurrence_id: followup.id })
           .maybeSingle()
         if (claimError) throw claimError
         if (!claimed) continue

@@ -1,6 +1,7 @@
 ﻿import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { pinyin } from 'pinyin-pro'
+import { useActiveReminder } from './useActiveReminder'
 
 const STORAGE_KEY = 'medication-reminder.openings'
 const DEVICE_STORAGE_KEY = 'medication-reminder.device'
@@ -348,6 +349,15 @@ function App() {
   const speechVersion = useRef(0)
   const listeningDelay = useRef<number | undefined>(undefined)
   const speechRef = useRef<SpeechSynthesisUtterance | null>(null)
+  const voiceOccurrence = useRef<string | null>(null)
+  const voicePhrase = useRef('')
+  const startRequest = useRef<Promise<void> | null>(null)
+  const activeReminder = useActiveReminder(subscriptionId, () => {
+    cancelSpeech()
+    cancelListening()
+    voiceOccurrence.current = null
+    setReminderStarted(false)
+  })
   const [speechEvents, setSpeechEvents] = useState<string[]>(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(SPEECH_EVENTS_KEY) ?? '[]')
@@ -381,7 +391,7 @@ function App() {
       id: ++attemptNumber.current,
       startedAt: new Date().toLocaleTimeString(),
       trigger,
-      expectedPhrase: medication.phrase,
+      expectedPhrase: voicePhrase.current || medication.phrase,
       interimText: '',
       finalText: '',
       hasFinal: false,
@@ -411,6 +421,8 @@ function App() {
     traceSpeech('App hidden: cancelled speech and listening')
     cancelSpeech()
     cancelListening()
+    voiceOccurrence.current = null
+    setReminderStarted(false)
   })
 
   const tracePageEvent = useEffectEvent((event: string) => traceSpeech(event))
@@ -482,6 +494,7 @@ function App() {
   function startListening() {
     if (document.visibilityState !== 'visible') return
     if (recognitionRef.current) return
+    const expectedPhrase = voicePhrase.current
     cancelSpeech()
     recognitionStage.current = 'start-requested (permission may be pending)'
     traceSpeech('Microphone start requested')
@@ -551,10 +564,14 @@ function App() {
       const evaluate = shouldEvaluateAnswer.current && !recognitionFailed &&
         document.visibilityState === 'visible'
       shouldEvaluateAnswer.current = false
+      if (recognitionFailed) {
+        voiceOccurrence.current = null
+        setReminderStarted(false)
+      }
       if (evaluate) {
         updateAttempt({
           finalText: sessionText,
-          outcome: sessionText.trim() ? classifyAnswer(sessionText, medication.phrase) : 'No final text to evaluate',
+          outcome: sessionText.trim() ? classifyAnswer(sessionText, expectedPhrase) : 'No final text to evaluate',
         }, attemptId)
       }
       if (evaluate) evaluateAnswer(sessionText)
@@ -632,7 +649,7 @@ function App() {
       }, attemptId)
       if (!stopping && heard.trim()) {
         heardSpeech()
-        if (sessionText.trim() && classifyAnswer(sessionText, medication.phrase) !== 'unmatched') {
+        if (sessionText.trim() && classifyAnswer(sessionText, expectedPhrase) !== 'unmatched') {
           finish('回答已结束。 / Answer finished.')
         }
       }
@@ -684,6 +701,8 @@ function App() {
       recognitionRef.current = null
       setListening(false)
       setListeningStatus('')
+      voiceOccurrence.current = null
+      setReminderStarted(false)
       setRecognitionError('无法开始聆听，请再试一次。 / Could not start listening. Please try again.')
     }
   }
@@ -714,6 +733,8 @@ function App() {
       shouldEvaluateAnswer.current = false
       cancelSpeech()
       cancelListening()
+      voiceOccurrence.current = null
+      setReminderStarted(false)
     }
     setActiveTab(nextTab)
     window.requestAnimationFrame(() => {
@@ -739,6 +760,10 @@ function App() {
       !('SpeechSynthesisUtterance' in window)
     ) {
       if (afterSpeech) updateAttempt({ outcome: 'Speech playback unavailable' }, attemptId)
+      if (afterSpeech) {
+        voiceOccurrence.current = null
+        setReminderStarted(false)
+      }
       setSpeechError('无法播放语音，请阅读文字。 / Speech playback is unavailable. Please read the text.')
       return
     }
@@ -764,6 +789,10 @@ function App() {
       traceSpeech(`Speech error: ${event.error}`)
       if (afterSpeech) updateAttempt({ outcome: `Speech error: ${event.error}` }, attemptId)
       if (event.error !== 'canceled' && event.error !== 'interrupted') {
+        if (afterSpeech) {
+          voiceOccurrence.current = null
+          setReminderStarted(false)
+        }
         setSpeechError('语音播放失败，请阅读文字。 / Speech playback failed. Please read the text.')
       }
     }
@@ -782,6 +811,14 @@ function App() {
   }
 
   function startReminder() {
+    const reminder = activeReminder.reminder
+    if (!reminder || activeReminder.busy || voiceOccurrence.current ||
+      Date.parse(reminder.expires_at) <= Date.now()) return
+    voiceOccurrence.current = reminder.id
+    voicePhrase.current = reminder.medication_phrase
+    // Speak synchronously from the tap; waiting for fetch would lose iOS activation.
+    startRequest.current = activeReminder.change('start-reminder', reminder.id)
+    void startRequest.current.catch(() => {})
     beginAttempt('manual')
     unsuccessfulAttempts.current = 0
     setTranscript('')
@@ -795,12 +832,9 @@ function App() {
     traceSpeech('Notification tap received')
     caregiverDialog.current?.close()
     setSettingsMenuOpen(false)
-    cancelSpeech()
-    cancelListening()
-    setReminderStarted(false)
-    setSpeechError('')
-    setRecognitionError('')
     switchTab('elder')
+    // Refreshing the same occurrence preserves an interaction already underway.
+    void activeReminder.refresh()
   })
 
   useEffect(() => {
@@ -817,9 +851,29 @@ function App() {
     return () => navigator.serviceWorker.removeEventListener('message', onNotificationMessage)
   }, [])
 
+  function finishInteraction() {
+    const id = voiceOccurrence.current
+    const started = startRequest.current
+    if (!id) return
+    void (async () => {
+      await started
+      await activeReminder.change('complete-reminder', id)
+    })().catch(() => {}) // The hook displays failures and invalidates the local interaction.
+  }
+
   function showAnswer() {
+    const reminder = activeReminder.reminder
+    if (!reminder || activeReminder.busy || Date.parse(reminder.expires_at) <= Date.now()) return
+    if (!voiceOccurrence.current) {
+      voiceOccurrence.current = reminder.id
+      voicePhrase.current = reminder.medication_phrase
+      startRequest.current = activeReminder.change('start-reminder', reminder.id)
+      void startRequest.current.catch(() => {})
+      setReminderStarted(true)
+    }
     unsuccessfulAttempts.current = 0
-    speak(`现在该吃的是：${medication.phrase}。`, `The scheduled medicine is: ${medication.phrase}.`)
+    speak(`本次安排的药品是：${voicePhrase.current}。`, `The scheduled medicine is: ${voicePhrase.current}.`)
+    finishInteraction()
   }
 
   function evaluateAnswer(text: string) {
@@ -828,7 +882,7 @@ function App() {
       return
     }
 
-    const result = classifyAnswer(text, medication.phrase)
+    const result = classifyAnswer(text, voicePhrase.current)
     if (result === 'help') {
       setAnswerFeedback('下面是本次安排的药品。 / Here is the scheduled medicine.')
       showAnswer()
@@ -836,6 +890,7 @@ function App() {
       unsuccessfulAttempts.current = 0
       setAnswerFeedback('回答正确。 / Correct answer.')
       speak('对，这是本次安排的药。', 'Yes, that is the scheduled medicine.')
+      finishInteraction()
     } else {
       retryOrShowAnswer(false)
     }
@@ -955,13 +1010,18 @@ function App() {
       <div id="elder-panel" hidden={activeTab !== 'elder'}>
       <section aria-label="Reminder interaction">
 
-        <button
+        {!reminderStarted && activeReminder.reminder && <button
           type="button"
           onClick={() => startReminder()}
-          disabled={!medication.phrase || pushBusy || medicationBusy}
+          disabled={activeReminder.busy || pushBusy || medicationBusy}
         >
-          <BilingualText text="开始提醒 / Start reminder" />
-        </button>
+          <BilingualText text={activeReminder.reminder.started_at
+            ? '继续提醒 / Resume reminder' : '开始提醒 / Start reminder'} />
+        </button>}
+        {!reminderStarted && !activeReminder.reminder && !activeReminder.error &&
+          <p><BilingualText text="暂无用药提醒 / No active reminder" /></p>}
+        {activeReminder.error && <p role="alert"><BilingualText
+          text="暂时无法载入提醒，请稍后重试。 / Unable to load the reminder. Please try again." /></p>}
 
         {reminderStarted && (
           <>
@@ -969,19 +1029,19 @@ function App() {
               <BilingualText text={`${spokenText} / ${spokenEnglish}`} />
             </p>
 
-            <button type="button" onClick={showAnswer}>
-              <BilingualText text="查看答案 / Show answer" />
-            </button>
-
             <p role="status">
               {listening && '● '}
               <BilingualText text={listeningStatus} />
             </p>
-            {recognitionError && <p role="alert"><BilingualText text={recognitionError} /></p>}
             {answerFeedback && <p role="status"><BilingualText text={answerFeedback} /></p>}
           </>
         )}
 
+        {activeReminder.reminder && (reminderStarted || activeReminder.reminder.started_at) &&
+          <button type="button" onClick={showAnswer} disabled={activeReminder.busy}>
+            <BilingualText text="查看答案 / Show answer" />
+          </button>}
+        {recognitionError && <p role="alert"><BilingualText text={recognitionError} /></p>}
         {speechError && <p role="alert"><BilingualText text={speechError} /></p>}
       </section>
       </div>
@@ -993,6 +1053,7 @@ function App() {
       {!medication.phrase && <p>Medication setup is not loaded. Enter the test credential and enable notifications below.</p>}
       <details>
         <summary>Speech diagnostics</summary>
+        {activeReminder.error && <p role="alert">Reminder state: {activeReminder.error}</p>}
         <p>Last recognized response: <span lang="zh-CN">{transcript || 'None'}</span></p>
         <h3>Last two attempts</h3>
         {speechAttempts.map((attempt) => <div key={attempt.id}>

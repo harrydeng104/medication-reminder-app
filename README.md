@@ -90,8 +90,11 @@ The app registers `public/sw.js` to receive push messages and display a
 generic bilingual reminder. Tapping a notification focuses an existing app
 window or opens the app. On a tap, the worker sends the existing window an
 `open-reminder` message, or opens a new window with `?reminder=1`. React consumes
-the flag, closes caregiver settings, and attempts the spoken reminder once its
-schedule is loaded. Receiving a push alone does not change the screen or speak.
+the flag, closes caregiver settings, and attempts the spoken reminder after a
+two-second pause once its schedule is loaded. Manual Start reminder remains
+immediate. All speech uses rate `0.85` for slower playback. Starting manually,
+entering caregiver settings, or unmounting cancels a pending delayed start.
+Receiving a push alone does not change the screen or speak.
 This also applies to manual test-notification taps. The flag contains no secrets;
 acknowledgement still happens separately in the worker. The app currently uses
 the device's current single schedule, not a historical schedule snapshot.

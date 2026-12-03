@@ -454,6 +454,8 @@ function App() {
 
   function switchTab(nextTab: 'elder' | 'caregiver') {
     if (nextTab !== 'elder') {
+      pendingReminder.current = false
+      setNotificationPending(false)
       shouldEvaluateAnswer.current = false
       if (recognitionRef.current) stopListening()
       window.speechSynthesis?.cancel()
@@ -485,6 +487,7 @@ function App() {
 
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = 'zh-CN'
+    utterance.rate = 0.85
 
     utterance.onerror = (event) => {
       if (event.error !== 'canceled' && event.error !== 'interrupted') {
@@ -535,7 +538,8 @@ function App() {
 
   useEffect(() => {
     if (notificationPending && scheduleReady && medication.phrase && !pushBusy && !medicationBusy) {
-      playPendingReminder()
+      const timer = window.setTimeout(() => playPendingReminder(), 2_000)
+      return () => window.clearTimeout(timer)
     }
   }, [notificationPending, scheduleReady, medication.phrase, pushBusy, medicationBusy])
 

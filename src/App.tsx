@@ -271,6 +271,8 @@ function App() {
     attempts: speechAttempts, events: speechEvents } = voice
   const listening = voice.phase === 'listening'
   const voiceBusy = voice.phase !== 'idle'
+  const noReminder = !deviceRestoring && !activeReminder.loading &&
+    !activeReminder.reminder && !activeReminder.error && !voice.active
 
   function switchTab(nextTab: 'elder' | 'caregiver') {
     if (nextTab !== 'elder') {
@@ -423,9 +425,9 @@ function App() {
   }
 
   return (
-    <main>
+    <main className={activeTab === 'elder' ? `elder-screen${noReminder ? ' no-reminder' : ''}` : ''}>
       <header className="screen-header">
-      <h1 id="screen-heading" tabIndex={-1}>
+      <h1 id="screen-heading" tabIndex={-1} className={activeTab === 'elder' ? 'sr-only' : ''}>
         <BilingualText text={activeTab === 'elder' ? '用药提醒 / Reminder' : '照护者设置 / Caregiver settings'} />
       </h1>
       {activeTab === 'elder' && <div className="settings-menu" ref={settingsMenu}>
@@ -457,42 +459,52 @@ function App() {
       </dialog>
 
       <div id="elder-panel" hidden={activeTab !== 'elder'}>
-      <section aria-label="Reminder interaction">
+      <section className="elder-layout" aria-label="Reminder interaction">
 
         {!voice.active && !voice.completed && activeReminder.reminder && <button
+          className="elder-action"
           type="button"
           onClick={() => startReminder()}
           disabled={activeReminder.busy || voiceBusy || pushBusy || medicationBusy}
         >
           <BilingualText text={activeReminder.reminder.started_at
-            ? '继续提醒 / Resume reminder' : '开始提醒 / Start reminder'} />
+            ? '继续 / Resume' : '开始 / Start'} />
         </button>}
         {!voice.active && (deviceRestoring || activeReminder.loading) &&
-          <p role="status"><BilingualText text="正在载入提醒… / Loading reminder…" /></p>}
+          <p className="elder-message" role="status"><BilingualText text="载入中… / Loading…" /></p>}
         {!voice.active && !voice.completed && !deviceRestoring && !activeReminder.loading && !activeReminder.reminder && !activeReminder.error &&
-          <p><BilingualText text="暂无用药提醒 / No active reminder" /></p>}
-        {activeReminder.error && <p role="alert"><BilingualText
-          text="暂时无法载入提醒，请稍后重试。 / Unable to load the reminder. Please try again." /></p>}
+          <p className="elder-message"><BilingualText text="暂无提醒 / No reminder" /></p>}
 
         {spokenText && (
-          <>
+          <div className={voice.completed ? 'elder-message' : 'elder-prompt'}>
             <p role="status">
               <BilingualText text={`${spokenText} / ${spokenEnglish}`} />
             </p>
 
-            <p role="status">
-              {listening && '● '}
-              <BilingualText text={listeningStatus} />
-            </p>
-            {answerFeedback && <p role="status"><BilingualText text={answerFeedback} /></p>}
-          </>
+            {listening && <span className="microphone-indicator" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" />
+              </svg>
+            </span>}
+          </div>
         )}
 
-        {activeReminder.reminder && (!voice.completed && (voice.active || activeReminder.reminder.started_at)) &&
-          <button type="button" onClick={showAnswer} disabled={activeReminder.busy}>
+        {activeReminder.reminder && !voice.completed && voice.active &&
+          <button className="elder-action" type="button" onClick={showAnswer} disabled={activeReminder.busy}>
             <BilingualText text="查看答案 / Show answer" />
           </button>}
-        {recognitionError && <p role="alert"><BilingualText text={recognitionError} /></p>}
+        <p className="sr-only" role="status"><BilingualText text={listeningStatus} /></p>
+        <div className="elder-feedback">
+          {activeReminder.reminder && !voice.completed && !voice.active && activeReminder.reminder.started_at &&
+            <button type="button" onClick={showAnswer} disabled={activeReminder.busy}>
+              <BilingualText text="查看答案 / Show answer" />
+            </button>}
+          {activeReminder.error && <p role="alert"><BilingualText
+            text="暂时无法载入提醒，请稍后重试。 / Unable to load the reminder. Please try again." /></p>}
+          {answerFeedback && <p role="status"><BilingualText text={answerFeedback} /></p>}
+          {recognitionError && <p role="alert"><BilingualText text={recognitionError} /></p>}
+        </div>
       </section>
       </div>
 

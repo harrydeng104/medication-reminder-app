@@ -1,6 +1,17 @@
 body {
-  margin: 1rem;
+  margin: 0;
   font-family: sans-serif;
+  color: #222;
+}
+
+main {
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: 1rem;
+}
+
+.elder-screen.no-reminder {
+  background: #fff1f0;
 }
 
 .screen-header {
@@ -12,6 +23,7 @@ body {
 .primary-label {
   display: block;
   font-weight: 700;
+  font-size: 1.5rem;
 }
 
 .secondary-label {
@@ -56,11 +68,70 @@ body {
 }
 
 #elder-panel {
-  max-width: 36rem;
-  margin: 2rem auto;
+  max-width: 44rem;
+  margin: 0 auto;
   text-align: center;
   font-size: 1.25rem;
   line-height: 1.6;
+}
+
+.elder-layout {
+  min-height: calc(100dvh - 2rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
+  justify-items: center;
+}
+
+.elder-screen .primary-label {
+  font-size: clamp(1.8rem, 5vw, 2.5rem);
+}
+
+.elder-prompt {
+  grid-row: 1;
+  align-self: end;
+  margin: 3rem 0 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.elder-prompt .primary-label {
+  font-size: clamp(2rem, 6vw, 3rem);
+}
+
+.elder-message {
+  grid-row: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.elder-message p {
+  margin: 0;
+}
+
+.elder-feedback {
+  grid-row: 3;
+  align-self: start;
+}
+
+.microphone-indicator {
+  display: inline-grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background: #d9f2df;
+  color: #185c2c;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 #elder-panel button,
@@ -81,6 +152,15 @@ dialog button {
   background: #eee;
   color: #666;
   cursor: default;
+}
+
+#elder-panel .elder-action {
+  grid-row: 2;
+  width: min(15rem, 70vw);
+  aspect-ratio: 1;
+  margin: 0;
+  border: 2px solid #555;
+  border-radius: 50%;
 }
 
 dialog {

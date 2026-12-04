@@ -12,7 +12,17 @@ grouped in that view. View switches preserve form state and move keyboard focus
 to the return button or reminder heading. Entering Caregiver stops active
 speech/listening without evaluating an unfinished answer. Confirmation prevents
 accidental navigation; it is not authorization. Setup guidance and duplicate
-headings are omitted from the elder view. Voice sequencing is described below.
+headings are omitted from the elder view. Its Reminder heading is available to
+screen readers only, with the ellipsis retained in the corner. Start/Resume is
+a large circular button centered in the viewport; during an interaction Show
+answer occupies that position with the enlarged Mandarin prompt above it.
+When returning to an unfinished interaction, Show answer remains below Resume
+as a non-voice alternative. Mandarin text is larger, with small English
+translations beneath. The no-reminder screen centers 暂无提醒 / No reminder on
+a pale red background. A green microphone icon indicates listening; startup and
+listening text is retained for screen readers but hidden visually. Errors remain
+visible. The layout can grow and scroll for long text or small screens.
+Voice sequencing is described below.
 
 Requires Node.js compatible with Vite 8 (`^20.19.0` or `>=22.12.0`) and npm.
 The initial setup was verified with Node.js 22.17.0 and npm 10.9.2.
@@ -118,7 +128,8 @@ a fresh transcript for each attempt. Initial silence has a
 10-second limit; after speech starts, a five-second inactivity timer applies.
 Each started session has a
 60-second limit. The browser can end recognition earlier. Bilingual Mandarin and
-English controls/status explain when listening starts or ends; no silence
+English controls and screen-reader status explain when listening starts or ends;
+visible listening feedback is a microphone icon rather than text. No silence
 countdown is implemented. Timers are cleared on stop, error,
 end, or component cleanup. Permission and recognition failures are shown
 on screen. Listed Mandarin help expressions reveal the answer first. Medication

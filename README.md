@@ -41,7 +41,8 @@ Preview serves an existing production build; it does not build it first.
 Medication setup stores multiple daily reminders in Supabase, each with a
 familiar Mandarin phrase and Eastern time. Enable notifications first; public
 registration loads the reminders linked to that subscription. A simple list has
-Edit and Remove buttons; the same two inputs add or edit a reminder. Removing
+Remove buttons, with one Add reminder form below. Change a reminder by removing
+it and adding its replacement; there is no edit mode. Removing
 sets `enabled` to false, preserving the schedule and all past sent,
 acknowledged, started, and completed occurrence records. It stops future sends
 and makes that schedule's unfinished occurrence unavailable. On returning, the

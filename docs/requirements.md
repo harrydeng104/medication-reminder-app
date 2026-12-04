@@ -37,7 +37,8 @@ multiple households.
 
 ## Agreed behavior details
 
-- Multiple daily reminders may be added, edited, or removed. Each has a familiar
+- Multiple daily reminders may be added or removed; changes use removal and
+  replacement rather than an edit mode. Each has a familiar
   medication phrase and daily Eastern time. Allow one enabled reminder per time
   on each device; medicines due together use one combined phrase. The same phrase
   may be used at different times. Removing a schedule stops future reminders

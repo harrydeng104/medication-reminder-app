@@ -273,6 +273,10 @@ function App() {
   const voiceBusy = voice.phase !== 'idle'
   const noReminder = !deviceRestoring && !activeReminder.loading &&
     !activeReminder.reminder && !activeReminder.error && !voice.active
+  const elderBackground = voice.completed ? ''
+    : voice.active && listening ? 'microphone-listening'
+    : voice.active && voice.phase === 'speaking' ? 'prompt-speaking'
+    : noReminder ? 'no-reminder' : ''
 
   function switchTab(nextTab: 'elder' | 'caregiver') {
     if (nextTab !== 'elder') {
@@ -425,7 +429,7 @@ function App() {
   }
 
   return (
-    <main className={activeTab === 'elder' ? `elder-screen${noReminder ? ' no-reminder' : ''}` : ''}>
+    <main className={activeTab === 'elder' ? `elder-screen ${elderBackground}` : ''}>
       <header className="screen-header">
       <h1 id="screen-heading" tabIndex={-1} className={activeTab === 'elder' ? 'sr-only' : ''}>
         <BilingualText text={activeTab === 'elder' ? '用药提醒 / Reminder' : '照护者设置 / Caregiver settings'} />
@@ -481,12 +485,6 @@ function App() {
               <BilingualText text={`${spokenText} / ${spokenEnglish}`} />
             </p>
 
-            {listening && <span className="microphone-indicator" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="9" y="2" width="6" height="12" rx="3" />
-                <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" />
-              </svg>
-            </span>}
           </div>
         )}
 

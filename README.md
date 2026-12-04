@@ -19,8 +19,11 @@ answer occupies that position with the enlarged Mandarin prompt above it.
 When returning to an unfinished interaction, Show answer remains below Resume
 as a non-voice alternative. Mandarin text is larger, with small English
 translations beneath. The no-reminder screen centers 暂无提醒 / No reminder on
-a pale red background. A green microphone icon indicates listening; startup and
-listening text is retained for screen readers but hidden visually. Errors remain
+a pale red background (`#f8d7da`). The background is pale yellow while a question
+is speaking, pale green while listening, and white when ready or displaying an
+answer/confirmation. Completed results retain white even after the active
+reminder record clears. There is no microphone symbol. Startup and listening
+text is retained for screen readers but hidden visually. Errors remain
 visible. The layout can grow and scroll for long text or small screens.
 Voice sequencing is described below.
 
@@ -129,7 +132,7 @@ a fresh transcript for each attempt. Initial silence has a
 Each started session has a
 60-second limit. The browser can end recognition earlier. Bilingual Mandarin and
 English controls and screen-reader status explain when listening starts or ends;
-visible listening feedback is a microphone icon rather than text. No silence
+visible listening feedback is a green background rather than text. No silence
 countdown is implemented. Timers are cleared on stop, error,
 end, or component cleanup. Permission and recognition failures are shown
 on screen. Listed Mandarin help expressions reveal the answer first. Medication

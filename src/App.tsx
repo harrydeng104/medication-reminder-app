@@ -453,7 +453,6 @@ function App() {
       <dialog ref={caregiverDialog} aria-labelledby="caregiver-confirm-title"
         onClose={() => settingsButton.current?.focus()}>
         <h2 id="caregiver-confirm-title"><BilingualText text="进入设置？ / Open settings?" /></h2>
-        <p><BilingualText text="此处用于设置和排查问题。 / This section is for setup and troubleshooting." /></p>
         <form method="dialog" className="confirmation-actions">
           <button autoFocus type="submit"><BilingualText text="留在提醒页面 / Stay on reminder" /></button>
           <button type="button" onClick={() => {

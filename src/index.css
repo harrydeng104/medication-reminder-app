@@ -62,6 +62,7 @@ dialog .primary-label {
 .settings-section input {
   max-width: 100%;
   box-sizing: border-box;
+  font: inherit;
 }
 
 .settings-section summary {

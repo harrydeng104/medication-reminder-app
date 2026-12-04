@@ -39,20 +39,29 @@ blocks the npm PowerShell wrapper. The build command includes TypeScript checks.
 Preview serves an existing production build; it does not build it first.
 
 Medication setup stores one familiar Mandarin phrase and daily Eastern time in
-Supabase through the temporary credential-protected backend. Enter the test
-credential and enable notifications first; registration loads the schedule linked
-to that subscription. Save schedule updates the same record. Refreshing requires
-entering the credential and enabling notifications again to load the saved record.
+Supabase. Enable notifications first; public registration loads the schedule linked
+to that subscription. Save schedule updates the same record. On returning, the
+saved device ID/token restores the schedule without entering a credential.
 No medication configuration is read from or written to localStorage; previously
 saved local configuration is not migrated or deleted. Supabase Cron sends due reminders;
 the owner has verified initial scheduled delivery with the screen off/phone locked.
-Manual reminder start remains available
-for speech testing. Full sign-in and caregiver-only permissions remain unfinished.
+Only an active scheduled occurrence offers Start/Resume. Full sign-in and
+caregiver-only permissions remain unfinished.
+
+This milestone version is an intentionally public demonstration using fictional
+data. Registration, schedule reads/edits, test sending, and shared opening history
+do not require a setup password. The UI uses this browser's registered device;
+public backend routes do not enforce caregiver ownership. Knowledge of record IDs
+can allow changes to other demonstration schedules or test sends to other
+registered devices. FR-001 and NFR-004 are not fulfilled. Private device setup and
+authorization are deferred. Before private use, disable public access, revoke
+old device tokens/registrations, clear demonstration data, and authorize trusted
+devices. No database records are cleared by this revision.
 
 Simulate box opening saves an event ID and the opening timestamp to Supabase's
-`box_openings` table for one shared box. The caregiver credential protects reads
-and writes; notification registration is not required to use history on another
-device. History loads after credential entry pauses and Refresh history fetches
+`box_openings` table for one shared box. Reads and writes are public through the
+demo backend; notification registration is not required to use history on another
+device. History loads when the page opens and Refresh history fetches
 newer records. Successful saves refresh the list. The screen shows the last-loaded
 time, Eastern timestamps, and up to 100 newest records; older records remain in
 the database without automatic deletion. This is one household's shared history,
@@ -62,9 +71,8 @@ Apply `supabase/box-openings.sql` in the Supabase SQL editor, then replace and
 deploy the `smart-service` function using
 `supabase/functions/smart-service/index.ts` before deploying the updated app.
 The table enables RLS, denies direct public access, and grants only select/insert
-to the backend service role. Both new function actions require the existing
-caregiver test credential. Device-access and acknowledgement tokens do not
-authorize opening-history access.
+to the backend service role. Public Edge Function actions perform history reads
+and writes; RLS does not make those public function responses private.
 
 Save/load failures are shown separately. A failed or uncertain save offers Retry
 opening save, reusing the original ID and timestamp to prevent duplicates. That
@@ -219,16 +227,16 @@ screen shows Loading reminder instead of briefly claiming no reminder is active.
 Service workers require HTTPS or a trusted localhost
 environment. The owner has verified Home Screen launching on the test phone.
 
-The temporary caregiver-facing Notification setup and testing section accepts
-the private test credential in memory only. Enable notifications requests
+The caregiver-facing Notification setup and testing section has no password
+field. Enable notifications requests
 permission and registers the installation through the configured Supabase
 `smart-service` function; Send test notification requests a generic test push.
 Only the function URL and public VAPID key are embedded in the app. The backend
 table, function, and secrets must be configured separately. During caregiver
 registration, the app saves the device ID and its device-access token in localStorage.
 On reopening, it uses these to load that device's current schedule automatically.
-The caregiver credential remains in memory and is still required for edits,
-registration, and test pushes. Clearing browser storage requires setup again.
+Registration, edits, and test pushes are public for this demonstration.
+Clearing browser storage requires notification registration again.
 Offline restoration is not supported; failed loads leave Start reminder disabled
 and show details in caregiver settings. Reload to retry.
 Sign-in and offline caching are not included. Scheduling is configured separately
@@ -262,14 +270,16 @@ Failed/uncertain sends are not automatically retried. Interrupted runs can leave
 `sending` records; these require investigation. Acceptance is not proof of device
 delivery. A schedule created or edited within the lookback window can send for
 that recent time. Enabling cron will activate all enabled schedules, including
-test schedules. The temporary credential also authorizes this action.
+test schedules. Only this scheduler action requires the existing
+`PUSH_TEST_CREDENTIAL` Supabase secret in the `x-test-credential` header. Keep its
+value and the existing Cron configuration unchanged; the browser never sends it.
 
 The acknowledgement/follow-up revision requires the added
 `acknowledged_at`, `acknowledgement_token`, `followup_status`, and
 `followup_accepted_at` occurrence columns. Scheduled pushes carry an
 occurrence-scoped token in the encrypted payload; visible text stays generic.
 The worker posts acknowledgement when a notification is tapped, without the
-caregiver test credential. This records notification opening, not completion of
+setup password. This records notification opening, not completion of
 speech or medication intake. Opening no longer cancels the follow-up. Until first
 Start, its deadline is scheduled time plus 10 minutes. First Start replaces that
 deadline with start time plus 10 minutes; Resume preserves it. The existing job
@@ -293,7 +303,8 @@ was tested by the owner. The lifecycle revision requires the deployment below;
 its Supabase and iPhone behavior has not yet been verified.
 The `medication_schedules` table must already exist with the schema discussed
 during setup and SELECT/INSERT/UPDATE grants for `service_role`. JWT verification
-remains off for this temporary function because it checks the test credential.
+remains off for this function: interactive demo routes are public, while the
+scheduler checks its secret.
 Device interaction actions validate the saved device token; SQL functions are
 executable only by `service_role`, not anonymous or authenticated browser roles.
 

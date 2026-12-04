@@ -56,7 +56,6 @@ function App() {
     }
   }, [settingsMenuOpen])
 
-  const [testCredential, setTestCredential] = useState('')
   const [subscriptionId, setSubscriptionId] = useState('')
   const [deviceRestoring, setDeviceRestoring] = useState(true)
   const [pushStatus, setPushStatus] = useState('')
@@ -75,7 +74,7 @@ function App() {
       action: readToken ? 'load-device-schedule' : 'load-schedule',
       subscriptionId: deviceId,
       ...(readToken ? { readToken } : {}),
-    }, readToken ? '' : testCredential)
+    })
     if (version !== scheduleLoadVersion.current) return
     const saved = result.schedule
     if (saved !== null && (
@@ -98,12 +97,11 @@ function App() {
     setScheduleReady(true)
   }
 
-  async function callPushFunction(body: object, credential = testCredential) {
+  async function callPushFunction(body: object) {
     const response = await fetch(PUSH_FUNCTION_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(credential ? { 'x-test-credential': credential } : {}),
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
@@ -233,7 +231,6 @@ function App() {
   const historyVersion = useRef(0)
 
   async function refreshHistory() {
-    if (!testCredential) return
     const version = ++historyVersion.current
     setHistoryBusy(true)
     setHistoryError('')
@@ -256,15 +253,13 @@ function App() {
 
   const autoLoadHistory = useEffectEvent(() => { void refreshHistory() })
   useEffect(() => {
-    // Wait until typing pauses rather than requesting on every keystroke.
-    if (!testCredential) return
     const version = historyVersion
-    const timer = window.setTimeout(() => autoLoadHistory(), 600)
+    const timer = window.setTimeout(() => autoLoadHistory(), 0)
     return () => {
       window.clearTimeout(timer)
       version.current++
     }
-  }, [testCredential])
+  }, [])
   const voiceOccurrence = useRef<string | null>(null)
   const startRequest = useRef<Promise<void> | null>(null)
   const voice = useSpeechInteraction(finishInteraction)
@@ -348,8 +343,8 @@ function App() {
 
     const nextMedication = { phrase: phrase.trim(), time }
 
-    if (!scheduleReady || !subscriptionId || !scheduleId || !testCredential) {
-      setMedicationError('Enter the test credential and enable notifications to load the schedule first.')
+    if (!scheduleReady || !subscriptionId || !scheduleId) {
+      setMedicationError('Enable notifications to register this device and load its schedule first.')
       return
     }
     if (!nextMedication.phrase || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
@@ -384,7 +379,7 @@ function App() {
   }
 
   async function simulateOpening() {
-    if (!testCredential || openingSaving) return
+    if (openingSaving) return
     const opening = pendingOpening ?? { id: crypto.randomUUID(), opened_at: new Date().toISOString() }
     setPendingOpening(opening)
     setOpeningSaving(true)
@@ -480,10 +475,10 @@ function App() {
       </div>
 
       <div id="caregiver-panel" hidden={activeTab !== 'caregiver'}>
+      <p>Public demonstration: use fictional medication information only. Caregiver authorization is not implemented.</p>
       <button id="back-to-reminder" className="return-button" type="button" onClick={() => switchTab('elder')}>
         <BilingualText text="返回提醒 / Back to reminder" />
       </button>
-      {!medication.phrase && <p>Medication setup is not loaded. Enter the test credential and enable notifications below.</p>}
       <details>
         <summary>Speech diagnostics</summary>
         {activeReminder.error && <p role="alert">Reminder state: {activeReminder.error}</p>}
@@ -508,41 +503,10 @@ function App() {
       </details>
       <section aria-labelledby="push-heading">
         <h2 id="push-heading">Notification setup and testing</h2>
-        <p>
-          <label>
-            Test credential
-            <br />
-            <input
-              type="password"
-              value={testCredential}
-              autoComplete="off"
-              onChange={(event) => {
-                historyVersion.current++
-                setOpenings([])
-                setHistoryLoadedAt('')
-                setHistoryError('')
-                setHistoryBusy(false)
-                setOpeningSaved(false)
-                scheduleLoadVersion.current++
-                setTestCredential(event.target.value)
-                setSubscriptionId('')
-                setScheduleReady(false)
-                setScheduleId('')
-                setMedication({ phrase: '', time: '' })
-                setPhrase('')
-                setTime('')
-                setMedicationMessage('')
-                setMedicationError('')
-                setPushStatus('')
-              }}
-              disabled={pushBusy || medicationBusy || openingSaving}
-            />
-          </label>
-        </p>
         <button
           type="button"
           onClick={enableNotifications}
-          disabled={pushBusy || medicationBusy || !testCredential}
+          disabled={pushBusy || medicationBusy}
         >
           Enable notifications
         </button>
@@ -550,7 +514,7 @@ function App() {
         <button
           type="button"
           onClick={sendTestNotification}
-          disabled={pushBusy || medicationBusy || !subscriptionId || !testCredential}
+          disabled={pushBusy || medicationBusy || !subscriptionId}
         >
           Send test notification
         </button>
@@ -617,18 +581,17 @@ function App() {
       <button
         type="button"
         onClick={simulateOpening}
-        disabled={!testCredential || openingSaving}
+        disabled={openingSaving}
       >
         {openingSaving ? 'Saving…' : pendingOpening ? 'Retry opening save' : 'Simulate box opening'}
       </button>
       {' '}
       <button type="button" onClick={() => void refreshHistory()}
-        disabled={!testCredential || historyBusy || openingSaving}>Refresh history</button>
+        disabled={historyBusy || openingSaving}>Refresh history</button>
       {openingError && <p role="alert">{openingError} Retry saves the same event, not a new opening.</p>}
       {openingSaved && <p role="status">Opening saved to Supabase.</p>}
       {historyBusy && <p role="status">Loading history…</p>}
       {historyError && <p role="alert">{historyError} Displayed history may be outdated.</p>}
-      {!testCredential && <p>Enter the test credential above to load shared history. Notification setup is not required.</p>}
       {historyLoadedAt && <p>Last loaded: {new Date(historyLoadedAt).toLocaleString('en-US', { timeZone: 'America/New_York' })} ET. Showing up to 100 newest openings.</p>}
 
       {historyLoadedAt && openings.length === 0 ? (

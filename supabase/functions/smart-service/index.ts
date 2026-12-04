@@ -11,7 +11,8 @@ const database = createClient(
   secret('SUPABASE_URL'),
   secret('SUPABASE_SERVICE_ROLE_KEY'),
 )
-const testCredential = secret('PUSH_TEST_CREDENTIAL')
+// Retained only for the server-side scheduled job, never used by the website.
+const schedulerCredential = secret('PUSH_TEST_CREDENTIAL')
 webpush.setVapidDetails(
   secret('VAPID_SUBJECT'),
   secret('VAPID_PUBLIC_KEY'),
@@ -114,10 +115,7 @@ Deno.serve(async (request) => {
       return reply({ schedule: data[0] ?? null })
     }
 
-    if (request.headers.get('x-test-credential') !== testCredential) {
-      return reply({ error: 'Unauthorized' }, 401)
-    }
-
+    // Interactive routes are intentionally public for the fictional-data demo.
     if (body.action === 'load-openings') {
       const { data, error } = await database.from('box_openings')
         .select('id, opened_at').order('opened_at', { ascending: false })
@@ -223,6 +221,9 @@ Deno.serve(async (request) => {
     }
 
     if (body.action === 'send-due-reminders') {
+      if (request.headers.get('x-test-credential') !== schedulerCredential) {
+        return reply({ error: 'Unauthorized' }, 401)
+      }
       const { data: schedules, error } = await database
         .from('medication_schedules')
         .select('id, reminder_time, subscription_id')

@@ -10,7 +10,8 @@ to reminder button returns in one action. Caregiver setup, notification testing,
 schedule editing, simulated openings, history, and transcript diagnostics are
 grouped in that view. Notification Setup, Medication Setup, and Box Log each
 have a simple bordered container. Collapsed Speech diagnostics is at the bottom.
-Mandarin labels, saved phrases, and diagnostic text are enlarged; English
+Mandarin interface labels are enlarged; saved phrases and diagnostic text use
+normal text sizing. English
 translations remain smaller. The Box Log has a small Updated timestamp rather
 than a lengthy loading/record-limit explanation. Public demonstration limitations
 remain documented here rather than appearing as a settings-screen notice.
@@ -21,7 +22,7 @@ accidental navigation; it is not authorization. Setup guidance and duplicate
 headings are omitted from the elder view. Its Reminder heading is available to
 screen readers only, with the ellipsis retained in the corner. Start/Resume is
 a large circular button centered in the viewport; it and Back to reminder use
-a blue fill, contrasting border, raised shadow, and pressed state to look
+a red fill, contrasting border, raised shadow, and pressed state to look
 clickable. During an interaction Show
 answer occupies that position with the enlarged Mandarin prompt above it.
 When returning to an unfinished interaction, Show answer remains below Resume
@@ -32,7 +33,12 @@ is speaking, pale green while listening, and white when ready or displaying an
 answer/confirmation. Completed results retain white even after the active
 reminder record clears. There is no microphone symbol. Startup and listening
 text is retained for screen readers but hidden visually. Errors remain
-visible. The layout can grow and scroll for long text or small screens.
+available in Speech diagnostics. A completed answer or confirmation is displayed
+alone, without voice errors or recovery instructions. If voice fails before a
+result, the old prompt is replaced by one short instruction: Close and reopen
+for blocked shutdown, or Please view the answer for other voice failures.
+The non-voice answer control remains available for started reminders.
+The layout can grow and scroll for long text or small screens.
 Voice sequencing is described below.
 
 Requires Node.js compatible with Vite 8 (`^20.19.0` or `>=22.12.0`) and npm.

@@ -38,7 +38,7 @@ main {
   font-size: 1.5rem;
 }
 
-#caregiver-panel [lang="zh-CN"],
+#caregiver-panel .primary-label,
 .screen-header .primary-label,
 .settings-options .primary-label,
 dialog .primary-label {
@@ -243,10 +243,10 @@ dialog::backdrop {
 
 .return-button,
 #elder-panel .elder-action {
-  border: 2px solid #123b72;
-  background: #245a9a;
+  border: 2px solid #7f1d1d;
+  background: #b4232c;
   color: white;
-  box-shadow: 0 5px 0 #123b72;
+  box-shadow: 0 5px 0 #7f1d1d;
   cursor: pointer;
 }
 
@@ -257,13 +257,13 @@ dialog::backdrop {
 
 .return-button:hover,
 #elder-panel .elder-action:hover:not(:disabled) {
-  background: #1b497f;
+  background: #961c24;
 }
 
 .return-button:active,
 #elder-panel .elder-action:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow: 0 2px 0 #123b72;
+  box-shadow: 0 2px 0 #7f1d1d;
 }
 
 #elder-panel .elder-action:disabled {

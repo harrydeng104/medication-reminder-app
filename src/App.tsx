@@ -271,6 +271,7 @@ function App() {
     attempts: speechAttempts, events: speechEvents } = voice
   const listening = voice.phase === 'listening'
   const voiceBusy = voice.phase !== 'idle'
+  const voiceProblem = !voice.completed && Boolean(recognitionError)
   const noReminder = !deviceRestoring && !activeReminder.loading &&
     !activeReminder.reminder && !activeReminder.error && !voice.active
   const elderBackground = voice.completed ? ''
@@ -465,7 +466,7 @@ function App() {
       <div id="elder-panel" hidden={activeTab !== 'elder'}>
       <section className="elder-layout" aria-label="Reminder interaction">
 
-        {!voice.active && !voice.completed && activeReminder.reminder && <button
+        {!voice.active && !voice.completed && !voiceProblem && activeReminder.reminder && <button
           className="elder-action"
           type="button"
           onClick={() => startReminder()}
@@ -474,12 +475,12 @@ function App() {
           <BilingualText text={activeReminder.reminder.started_at
             ? '继续 / Resume' : '开始 / Start'} />
         </button>}
-        {!voice.active && (deviceRestoring || activeReminder.loading) &&
+        {!voice.active && !voice.completed && !voiceProblem && (deviceRestoring || activeReminder.loading) &&
           <p className="elder-message" role="status"><BilingualText text="载入中… / Loading…" /></p>}
-        {!voice.active && !voice.completed && !deviceRestoring && !activeReminder.loading && !activeReminder.reminder && !activeReminder.error &&
+        {!voice.active && !voice.completed && !voiceProblem && !deviceRestoring && !activeReminder.loading && !activeReminder.reminder && !activeReminder.error &&
           <p className="elder-message"><BilingualText text="暂无提醒 / No reminder" /></p>}
 
-        {spokenText && (
+        {spokenText && !voiceProblem && (
           <div className={voice.completed ? 'elder-message' : 'elder-prompt'}>
             <p role="status">
               <BilingualText text={`${spokenText} / ${spokenEnglish}`} />
@@ -488,7 +489,9 @@ function App() {
           </div>
         )}
 
-        {activeReminder.reminder && !voice.completed && voice.active &&
+        {voiceProblem && <p className="elder-message" role="alert"><BilingualText
+          text={voice.phase === 'blocked' ? '关闭后重开 / Close and reopen' : '请查看答案 / Please view the answer'} /></p>}
+        {activeReminder.reminder && !voice.completed && !voiceProblem && voice.active &&
           <button className="elder-action" type="button" onClick={showAnswer} disabled={activeReminder.busy}>
             <BilingualText text="查看答案 / Show answer" />
           </button>}
@@ -498,10 +501,9 @@ function App() {
             <button type="button" onClick={showAnswer} disabled={activeReminder.busy}>
               <BilingualText text="查看答案 / Show answer" />
             </button>}
-          {activeReminder.error && <p role="alert"><BilingualText
+          {!voice.completed && !voiceProblem && activeReminder.error && <p role="alert"><BilingualText
             text="暂时无法载入提醒，请稍后重试。 / Unable to load the reminder. Please try again." /></p>}
-          {answerFeedback && <p role="status"><BilingualText text={answerFeedback} /></p>}
-          {recognitionError && <p role="alert"><BilingualText text={recognitionError} /></p>}
+          {!voice.completed && !voiceProblem && answerFeedback && <p role="status"><BilingualText text={answerFeedback} /></p>}
         </div>
       </section>
       </div>
@@ -623,6 +625,7 @@ function App() {
       </section>
       <details className="settings-section">
         <summary>Speech diagnostics</summary>
+        {recognitionError && <p role="alert">Voice: {recognitionError}</p>}
         {activeReminder.error && <p role="alert">Reminder state: {activeReminder.error}</p>}
         <p>Last recognized response: <span lang="zh-CN">{transcript || 'None'}</span></p>
         <h3>Last two attempts</h3>

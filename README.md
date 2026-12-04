@@ -113,7 +113,7 @@ Simulate box opening saves an event ID and the opening timestamp to Supabase's
 demo backend; notification registration is not required to use history on another
 device. History loads when the page opens and Refresh history fetches
 newer records. Successful saves refresh the list. The screen shows the last-loaded
-time, Eastern timestamps, and up to 100 newest records; older records remain in
+time, Eastern timestamps, and up to 10 newest records; older records remain in
 the database without automatic deletion. This is one household's shared history,
 not a service for multiple households.
 

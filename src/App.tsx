@@ -496,6 +496,9 @@ function App() {
           </button>}
         <p className="sr-only" role="status"><BilingualText text={listeningStatus} /></p>
         <div className="elder-feedback">
+          {voice.active && listening && <p aria-hidden="true">
+            <BilingualText text="正在听 / Listening" />
+          </p>}
           {activeReminder.reminder && !voice.completed && !voice.active && activeReminder.reminder.started_at &&
             <button type="button" onClick={showAnswer} disabled={activeReminder.busy}>
               <BilingualText text="查看答案 / Show answer" />

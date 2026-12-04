@@ -23,7 +23,7 @@ multiple households.
 | FR-003 | Voice records | The system shall support microphone recording, audio playback, Mandarin speech recognition, and saved transcripts linked to the relevant reminder interaction. Audio recordings and text transcripts shall be automatically deleted no later than 14 days after their creation. |
 | FR-004 | Box-opening records | The system shall receive medication-box sensor events and record each opening's timestamp for a single medication box; box IDs, source labels, and unique event IDs are not required. An opening shall not be presented as confirmation that medication was taken. |
 | FR-005 | Shared history | The system shall allow the primary user and caregiver to review reminder interactions and box-opening history concurrently from geographically separate devices, with an indication of when information was last synchronized. |
-| FR-006 | Interaction recovery | The system shall allow users to repeat prompts, ask for another answer when speech is unclear, provide the scheduled medication information when the elder requests help or says they do not know, and support essential interactions without speech input, including a control to request the answer. |
+| FR-006 | Interaction recovery | The system shall automatically ask again after the first unsuccessful speech attempt, provide the scheduled medication information when the elder requests help or says they do not know, and support essential interactions without speech input, including a control to request the answer. |
 
 ## Non-functional requirements
 
@@ -83,7 +83,7 @@ multiple households.
   connectivity is available, preserving the actual opening time. Record and
   share promptly where practical; caregiver event alerts are not required.
 - After a brief introduction, the elder should be able to open a reminder,
-  answer or request help, and replay the answer without caregiver assistance.
+  answer or request help, and read the displayed answer without caregiver assistance.
 
 ## Intended reminder interaction
 

@@ -116,7 +116,7 @@ Deno.serve(async (request) => {
     if (body.action === 'load-openings') {
       const { data, error } = await database.from('box_openings')
         .select('id, opened_at').order('opened_at', { ascending: false })
-        .order('id', { ascending: false }).limit(100)
+        .order('id', { ascending: false }).limit(10)
       if (error) throw error
       return reply({ openings: data })
     }

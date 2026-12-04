@@ -118,6 +118,30 @@ Deno.serve(async (request) => {
       return reply({ error: 'Unauthorized' }, 401)
     }
 
+    if (body.action === 'load-openings') {
+      const { data, error } = await database.from('box_openings')
+        .select('id, opened_at').order('opened_at', { ascending: false })
+        .order('id', { ascending: false }).limit(100)
+      if (error) throw error
+      return reply({ openings: data })
+    }
+
+    if (body.action === 'save-opening') {
+      if (
+        typeof body.eventId !== 'string' || !uuidPattern.test(body.eventId) ||
+        typeof body.openedAt !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(body.openedAt) ||
+        !Number.isFinite(Date.parse(body.openedAt))
+      ) return reply({ error: 'Invalid opening event' }, 400)
+
+      // A retry keeps the original ID and timestamp; it cannot add a second row.
+      const { error } = await database.from('box_openings').upsert({
+        id: body.eventId, opened_at: body.openedAt,
+      }, { onConflict: 'id', ignoreDuplicates: true })
+      if (error) throw error
+      return reply({ saved: true, eventId: body.eventId })
+    }
+
     if (body.action === 'register') {
       const subscription = body.subscription
       if (

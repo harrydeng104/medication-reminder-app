@@ -1,9 +1,8 @@
-﻿import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { normalizeAnswer, useSpeechInteraction } from './useSpeechInteraction'
 import { useActiveReminder } from './useActiveReminder'
 
-const STORAGE_KEY = 'medication-reminder.openings'
 const DEVICE_STORAGE_KEY = 'medication-reminder.device'
 
 const PUSH_FUNCTION_URL =
@@ -19,36 +18,7 @@ function applicationServerKey(value: string) {
 }
 
 type Medication = { phrase: string; time: string }
-
-function loadHistory(): { timestamps: string[]; error: string } {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-
-    if (saved === null) {
-      return { timestamps: [], error: '' }
-    }
-
-    const parsed: unknown = JSON.parse(saved)
-
-    if (
-      !Array.isArray(parsed) ||
-      !parsed.every(
-        (value) =>
-          typeof value === 'string' &&
-          Number.isFinite(Date.parse(value)),
-      )
-    ) {
-      throw new Error('Invalid history')
-    }
-
-    return { timestamps: parsed, error: '' }
-  } catch {
-    return {
-      timestamps: [],
-      error: 'History could not be loaded. Reload before adding openings.',
-    }
-  }
-}
+type Opening = { id: string; opened_at: string }
 
 function BilingualText({ text }: { text: string }) {
   const [chinese, ...english] = text.split(' / ')
@@ -252,9 +222,49 @@ function App() {
   const [time, setTime] = useState('')
   const [medicationMessage, setMedicationMessage] = useState('')
   const [medicationError, setMedicationError] = useState('')
-  const [initialHistory] = useState(loadHistory)
-  const [timestamps, setTimestamps] = useState(initialHistory.timestamps)
-  const [error, setError] = useState(initialHistory.error)
+  const [openings, setOpenings] = useState<Opening[]>([])
+  const [historyLoadedAt, setHistoryLoadedAt] = useState('')
+  const [historyBusy, setHistoryBusy] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const [openingSaving, setOpeningSaving] = useState(false)
+  const [openingError, setOpeningError] = useState('')
+  const [openingSaved, setOpeningSaved] = useState(false)
+  const [pendingOpening, setPendingOpening] = useState<Opening | null>(null)
+  const historyVersion = useRef(0)
+
+  async function refreshHistory() {
+    if (!testCredential) return
+    const version = ++historyVersion.current
+    setHistoryBusy(true)
+    setHistoryError('')
+    try {
+      const result = await callPushFunction({ action: 'load-openings' })
+      if (version !== historyVersion.current) return
+      if (!Array.isArray(result.openings) || !result.openings.every((item: Opening) =>
+        item && typeof item.id === 'string' && typeof item.opened_at === 'string' &&
+        Number.isFinite(Date.parse(item.opened_at)))) throw new Error('Invalid history response.')
+      setOpenings(result.openings)
+      setHistoryLoadedAt(new Date().toISOString())
+    } catch (error) {
+      if (version === historyVersion.current) {
+        setHistoryError(error instanceof Error ? error.message : 'History could not be loaded.')
+      }
+    } finally {
+      if (version === historyVersion.current) setHistoryBusy(false)
+    }
+  }
+
+  const autoLoadHistory = useEffectEvent(() => { void refreshHistory() })
+  useEffect(() => {
+    // Wait until typing pauses rather than requesting on every keystroke.
+    if (!testCredential) return
+    const version = historyVersion
+    const timer = window.setTimeout(() => autoLoadHistory(), 600)
+    return () => {
+      window.clearTimeout(timer)
+      version.current++
+    }
+  }, [testCredential])
   const voiceOccurrence = useRef<string | null>(null)
   const startRequest = useRef<Promise<void> | null>(null)
   const voice = useSpeechInteraction(finishInteraction)
@@ -373,18 +383,25 @@ function App() {
     }
   }
 
-  function simulateOpening() {
-    const nextTimestamps = [
-      new Date().toISOString(),
-      ...timestamps,
-    ]
-
+  async function simulateOpening() {
+    if (!testCredential || openingSaving) return
+    const opening = pendingOpening ?? { id: crypto.randomUUID(), opened_at: new Date().toISOString() }
+    setPendingOpening(opening)
+    setOpeningSaving(true)
+    setOpeningError('')
+    setOpeningSaved(false)
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextTimestamps))
-      setTimestamps(nextTimestamps)
-      setError('')
-    } catch {
-      setError('The opening could not be saved. Please try again.')
+      const result = await callPushFunction({
+        action: 'save-opening', eventId: opening.id, openedAt: opening.opened_at,
+      })
+      if (result.saved !== true || result.eventId !== opening.id) throw new Error('Invalid save response.')
+      setPendingOpening(null)
+      setOpeningSaved(true)
+      await refreshHistory()
+    } catch (error) {
+      setOpeningError(error instanceof Error ? error.message : 'The opening could not be saved.')
+    } finally {
+      setOpeningSaving(false)
     }
   }
 
@@ -500,6 +517,12 @@ function App() {
               value={testCredential}
               autoComplete="off"
               onChange={(event) => {
+                historyVersion.current++
+                setOpenings([])
+                setHistoryLoadedAt('')
+                setHistoryError('')
+                setHistoryBusy(false)
+                setOpeningSaved(false)
                 scheduleLoadVersion.current++
                 setTestCredential(event.target.value)
                 setSubscriptionId('')
@@ -512,7 +535,7 @@ function App() {
                 setMedicationError('')
                 setPushStatus('')
               }}
-              disabled={pushBusy || medicationBusy}
+              disabled={pushBusy || medicationBusy || openingSaving}
             />
           </label>
         </p>
@@ -588,31 +611,40 @@ function App() {
         )}
       </section>
 
+      <section aria-labelledby="history-heading">
+      <h2 id="history-heading">Box-opening history</h2>
+      <p>One shared box. Demonstration openings only; no physical sensor is connected.</p>
       <button
         type="button"
         onClick={simulateOpening}
-        disabled={Boolean(initialHistory.error)}
+        disabled={!testCredential || openingSaving}
       >
-        Simulate box opening
+        {openingSaving ? 'Saving…' : pendingOpening ? 'Retry opening save' : 'Simulate box opening'}
       </button>
+      {' '}
+      <button type="button" onClick={() => void refreshHistory()}
+        disabled={!testCredential || historyBusy || openingSaving}>Refresh history</button>
+      {openingError && <p role="alert">{openingError} Retry saves the same event, not a new opening.</p>}
+      {openingSaved && <p role="status">Opening saved to Supabase.</p>}
+      {historyBusy && <p role="status">Loading history…</p>}
+      {historyError && <p role="alert">{historyError} Displayed history may be outdated.</p>}
+      {!testCredential && <p>Enter the test credential above to load shared history. Notification setup is not required.</p>}
+      {historyLoadedAt && <p>Last loaded: {new Date(historyLoadedAt).toLocaleString('en-US', { timeZone: 'America/New_York' })} ET. Showing up to 100 newest openings.</p>}
 
-      {error && <p role="alert">{error}</p>}
-
-      <h2>Box-opening history</h2>
-
-      {timestamps.length === 0 ? (
+      {historyLoadedAt && openings.length === 0 ? (
         <p>No opening events to display.</p>
-      ) : (
+      ) : openings.length > 0 && (
         <ul>
-          {timestamps.map((timestamp, index) => (
-            <li key={index}>
-              <time dateTime={timestamp}>
-                {new Date(timestamp).toLocaleString()}
+          {openings.map((opening) => (
+            <li key={opening.id}>
+              <time dateTime={opening.opened_at}>
+                {new Date(opening.opened_at).toLocaleString('en-US', { timeZone: 'America/New_York' })} ET
               </time>
             </li>
           ))}
         </ul>
       )}
+      </section>
       </div>
     </main>
   )

@@ -49,11 +49,30 @@ the owner has verified initial scheduled delivery with the screen off/phone lock
 Manual reminder start remains available
 for speech testing. Full sign-in and caregiver-only permissions remain unfinished.
 
-It also provides a Simulate box opening button and a newest-first
-history for one box. It stores only timestamps in browser localStorage under
-`medication-reminder.openings`. History persists in the same browser unless site
-data is cleared; it is not shared across devices or synchronized between open
-tabs. Load/save failures are shown on screen. No physical sensor is connected.
+Simulate box opening saves an event ID and the opening timestamp to Supabase's
+`box_openings` table for one shared box. The caregiver credential protects reads
+and writes; notification registration is not required to use history on another
+device. History loads after credential entry pauses and Refresh history fetches
+newer records. Successful saves refresh the list. The screen shows the last-loaded
+time, Eastern timestamps, and up to 100 newest records; older records remain in
+the database without automatic deletion. This is one household's shared history,
+not a service for multiple households.
+
+Apply `supabase/box-openings.sql` in the Supabase SQL editor, then replace and
+deploy the `smart-service` function using
+`supabase/functions/smart-service/index.ts` before deploying the updated app.
+The table enables RLS, denies direct public access, and grants only select/insert
+to the backend service role. Both new function actions require the existing
+caregiver test credential. Device-access and acknowledgement tokens do not
+authorize opening-history access.
+
+Save/load failures are shown separately. A failed or uncertain save offers Retry
+opening save, reusing the original ID and timestamp to prevent duplicates. That
+pending event lasts only while the page remains open; there is no durable offline
+queue. A history refresh failure keeps the previously loaded list marked as
+potentially outdated. Existing localStorage history under
+`medication-reminder.openings` is neither uploaded nor deleted. No physical sensor
+is connected; the history section identifies the events as demonstrations.
 
 After saving a medication, Start reminder displays and speaks a Mandarin recall
 prompt using browser speech synthesis with `zh-CN`. Show answer displays and

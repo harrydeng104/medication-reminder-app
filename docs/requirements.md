@@ -37,6 +37,12 @@ multiple households.
 
 ## Agreed behavior details
 
+- Multiple daily reminders may be added, edited, or removed. Each has a familiar
+  medication phrase and daily Eastern time. Allow one enabled reminder per time
+  on each device; medicines due together use one combined phrase. The same phrase
+  may be used at different times. Removing a schedule stops future reminders
+  without deleting past notification or interaction records. A later reminder
+  replaces the previous interaction rather than forming a queue.
 - The caregiver shall enter the familiar medication phrase used by the elder
   when configuring a schedule; it need not be the official medication name.
   Stakeholder confirmation of actual phrases and acceptable variants is pending.

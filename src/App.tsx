@@ -17,7 +17,7 @@ function applicationServerKey(value: string) {
   return Uint8Array.from(decoded, (character) => character.charCodeAt(0))
 }
 
-type Medication = { phrase: string; time: string }
+type Medication = { id: string; phrase: string; time: string }
 type Opening = { id: string; opened_at: string }
 
 function BilingualText({ text }: { text: string }) {
@@ -76,24 +76,18 @@ function App() {
       ...(readToken ? { readToken } : {}),
     })
     if (version !== scheduleLoadVersion.current) return
-    const saved = result.schedule
-    if (saved !== null && (
-      !saved || typeof saved.id !== 'string' ||
-      typeof saved.medication_phrase !== 'string' ||
-      typeof saved.reminder_time !== 'string' ||
-      !/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(saved.reminder_time) ||
-      saved.time_zone !== 'America/New_York'
-    )) {
+    const saved = result.schedules
+    if (!Array.isArray(saved) || !saved.every((saved) => (
+      saved && typeof saved.id === 'string' &&
+      typeof saved.medication_phrase === 'string' &&
+      typeof saved.reminder_time === 'string' &&
+      /^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(saved.reminder_time) &&
+      saved.time_zone === 'America/New_York'
+    ))) {
       throw new Error('Invalid schedule response.')
     }
-    const loaded = saved
-      ? { phrase: saved.medication_phrase, time: saved.reminder_time.slice(0, 5) }
-      : { phrase: '', time: '' }
-    setScheduleId(saved?.id ?? crypto.randomUUID())
-    setMedication(loaded)
-    setPhrase(loaded.phrase)
-    setTime(loaded.time)
-    setMedicationMessage(saved ? 'Schedule loaded from Supabase.' : 'No saved schedule for this device yet.')
+    setMedications(saved.map((item) => ({ id: item.id, phrase: item.medication_phrase, time: item.reminder_time.slice(0, 5) })))
+    resetMedicationForm()
     setScheduleReady(true)
   }
 
@@ -215,11 +209,16 @@ function App() {
     }
   }
 
-  const [medication, setMedication] = useState<Medication>({ phrase: '', time: '' })
+  const [medications, setMedications] = useState<Medication[]>([])
   const [phrase, setPhrase] = useState('')
   const [time, setTime] = useState('')
   const [medicationMessage, setMedicationMessage] = useState('')
   const [medicationError, setMedicationError] = useState('')
+  function resetMedicationForm() {
+    setScheduleId(crypto.randomUUID())
+    setPhrase('')
+    setTime('')
+  }
   const [openings, setOpenings] = useState<Opening[]>([])
   const [historyLoadedAt, setHistoryLoadedAt] = useState('')
   const [historyBusy, setHistoryBusy] = useState(false)
@@ -352,6 +351,10 @@ function App() {
       setMedicationMessage('')
       return
     }
+    if (medications.some((item) => item.id !== scheduleId && item.time === time)) {
+      setMedicationError('A reminder already uses that time. Put medicines due together in one phrase.')
+      return
+    }
 
     setMedicationBusy(true)
     setMedicationMessage('')
@@ -367,15 +370,35 @@ function App() {
       if (result.scheduleId !== scheduleId) {
         throw new Error('Invalid schedule save response.')
       }
-      setMedication(nextMedication)
+      setMedications((items) => [...items.filter((item) => item.id !== scheduleId),
+        { id: scheduleId, ...nextMedication }].sort((a, b) => a.time.localeCompare(b.time)))
+      resetMedicationForm()
       setMedicationError('')
-      setMedicationMessage('Schedule saved to Supabase.')
+      setMedicationMessage('Reminder saved to Supabase.')
+      void activeReminder.refresh()
     } catch (error) {
       setMedicationError(error instanceof Error ? error.message : 'Schedule could not be saved. Please try again.')
       setMedicationMessage('')
     } finally {
       setMedicationBusy(false)
     }
+  }
+
+  async function removeMedication(id: string) {
+    if (medicationBusy || pushBusy) return
+    setMedicationBusy(true)
+    setMedicationError('')
+    setMedicationMessage('')
+    try {
+      const result = await callPushFunction({ action: 'remove-schedule', scheduleId: id, subscriptionId })
+      if (result.scheduleId !== id) throw new Error('Invalid removal response.')
+      setMedications((items) => items.filter((item) => item.id !== id))
+      if (scheduleId === id) resetMedicationForm()
+      setMedicationMessage('Reminder removed. Past records are retained.')
+      void activeReminder.refresh()
+    } catch (error) {
+      setMedicationError(error instanceof Error ? error.message : 'Reminder could not be removed.')
+    } finally { setMedicationBusy(false) }
   }
 
   async function simulateOpening() {
@@ -524,6 +547,23 @@ function App() {
       <section aria-labelledby="medication-heading">
         <h2 id="medication-heading">Medication setup</h2>
         <p>Enable notifications above to load this device's saved schedule. Times use Eastern Time.</p>
+        {scheduleReady && medications.length === 0 && <p>No saved reminders.</p>}
+        <ul>
+          {medications.map((item) => <li key={item.id}>
+            <span lang="zh-CN">{item.phrase}</span> — {item.time} daily (Eastern Time){' '}
+            <button type="button" disabled={medicationBusy || pushBusy} onClick={() => {
+              setScheduleId(item.id)
+              setPhrase(item.phrase)
+              setTime(item.time)
+              setMedicationError('')
+              setMedicationMessage('')
+            }}>Edit</button>{' '}
+            <button type="button" disabled={medicationBusy || pushBusy}
+              onClick={() => void removeMedication(item.id)}>Remove</button>
+          </li>)}
+        </ul>
+        <h3>{medications.some((item) => item.id === scheduleId) ? 'Edit reminder' : 'Add reminder'}</h3>
+        <p>Use different times for separate reminders. For medicines due together, enter one combined phrase.</p>
 
         <form onSubmit={saveMedication}>
           <p>
@@ -561,18 +601,16 @@ function App() {
           </p>
 
           <button type="submit" disabled={!scheduleReady || medicationBusy || pushBusy}>
-            {medicationBusy ? 'Saving…' : 'Save schedule'}
+            {medicationBusy ? 'Working…' : 'Save reminder'}
           </button>
+          {' '}
+          {medications.some((item) => item.id === scheduleId) && <button type="button"
+            disabled={medicationBusy || pushBusy} onClick={resetMedicationForm}>Cancel edit</button>}
         </form>
 
         {medicationError && <p role="alert">{medicationError}</p>}
         {medicationMessage && <p role="status">{medicationMessage}</p>}
 
-        {medication.phrase && (
-          <p>
-            Saved: {medication.phrase} — {medication.time} daily (Eastern Time)
-          </p>
-        )}
       </section>
 
       <section aria-labelledby="history-heading">

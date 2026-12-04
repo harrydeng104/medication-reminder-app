@@ -107,12 +107,9 @@ Deno.serve(async (request) => {
 
       const { data, error } = await database.from('medication_schedules')
         .select('id, medication_phrase, reminder_time, time_zone')
-        .eq('subscription_id', device.id).eq('enabled', true).limit(2)
+        .eq('subscription_id', device.id).eq('enabled', true).order('reminder_time')
       if (error) throw error
-      if (data.length > 1) {
-        return reply({ error: 'Multiple schedules exist for this device; this screen currently supports one.' }, 409)
-      }
-      return reply({ schedule: data[0] ?? null })
+      return reply({ schedules: data })
     }
 
     // Interactive routes are intentionally public for the fictional-data demo.
@@ -191,12 +188,9 @@ Deno.serve(async (request) => {
       }
       const { data, error } = await database.from('medication_schedules')
         .select('id, medication_phrase, reminder_time, time_zone')
-        .eq('subscription_id', body.subscriptionId).eq('enabled', true).limit(2)
+        .eq('subscription_id', body.subscriptionId).eq('enabled', true).order('reminder_time')
       if (error) throw error
-      if (data.length > 1) {
-        return reply({ error: 'Multiple schedules exist for this device; this screen currently supports one.' }, 409)
-      }
-      return reply({ schedule: data[0] ?? null })
+      return reply({ schedules: data })
     }
 
     if (body.action === 'save-schedule') {
@@ -216,7 +210,23 @@ Deno.serve(async (request) => {
         subscription_id: subscriptionId,
         enabled: true,
       }, { onConflict: 'id' }).select('id').single()
+      if (error?.code === '23505') {
+        return reply({ error: 'A reminder already uses that time. Put medicines due together in one phrase.' }, 409)
+      }
       if (error) throw error
+      return reply({ scheduleId: data.id })
+    }
+
+    if (body.action === 'remove-schedule') {
+      if (
+        typeof body.scheduleId !== 'string' || !uuidPattern.test(body.scheduleId) ||
+        typeof body.subscriptionId !== 'string' || !uuidPattern.test(body.subscriptionId)
+      ) return reply({ error: 'Invalid schedule' }, 400)
+      const { data, error } = await database.from('medication_schedules')
+        .update({ enabled: false }).eq('id', body.scheduleId)
+        .eq('subscription_id', body.subscriptionId).select('id').maybeSingle()
+      if (error) throw error
+      if (!data) return reply({ error: 'Schedule not found' }, 404)
       return reply({ scheduleId: data.id })
     }
 

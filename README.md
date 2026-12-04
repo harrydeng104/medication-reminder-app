@@ -38,10 +38,32 @@ On Windows PowerShell, use `npm.cmd` instead of `npm` if script execution policy
 blocks the npm PowerShell wrapper. The build command includes TypeScript checks.
 Preview serves an existing production build; it does not build it first.
 
-Medication setup stores one familiar Mandarin phrase and daily Eastern time in
-Supabase. Enable notifications first; public registration loads the schedule linked
-to that subscription. Save schedule updates the same record. On returning, the
-saved device ID/token restores the schedule without entering a credential.
+Medication setup stores multiple daily reminders in Supabase, each with a
+familiar Mandarin phrase and Eastern time. Enable notifications first; public
+registration loads the reminders linked to that subscription. A simple list has
+Edit and Remove buttons; the same two inputs add or edit a reminder. Removing
+sets `enabled` to false, preserving the schedule and all past sent,
+acknowledged, started, and completed occurrence records. It stops future sends
+and makes that schedule's unfinished occurrence unavailable. On returning, the
+saved device ID/token restores the list without entering a credential.
+
+Only one enabled reminder per time per device is allowed, enforced in the UI and
+database. The same phrase may appear at several different times. Medicines due
+together use one combined phrase: matching still expects that complete phrase
+in order (or its tone-preserving pronunciation), not independent names in any
+order. No voice matching changes are included.
+
+Apply `supabase/multiple-reminders.sql` after the existing lifecycle migration,
+then deploy `smart-service` and the frontend. The migration adds a unique active
+device/time index and updates occurrence expiry and follow-up checks for multiple
+schedules. If pre-existing enabled rows share a time on the same device, the
+migration fails without deleting them; resolve the conflict manually and rerun.
+Schedule endpoints now return a `schedules` array instead of one `schedule`.
+New occurrences expire at the next enabled time across the device's reminders.
+Existing cutoff snapshots are never extended, but new/edited schedules can
+shorten them. A later due time supersedes the earlier interaction even if its
+scheduler run is delayed; a completed or removed newer occurrence does not
+resurrect an older one. There is still one active interaction, not a queue.
 No medication configuration is read from or written to localStorage; previously
 saved local configuration is not migrated or deleted. Supabase Cron sends due reminders;
 the owner has verified initial scheduled delivery with the screen off/phone locked.
@@ -257,7 +279,8 @@ send pushes. The existing database column is still named `read_token`.
 Treat the saved token as a password for device access. To revoke it, change
 that row's `read_token` in Supabase; the device will need setup again. No token
 is placed in notification URLs or logs. Full user sign-in remains unfinished.
-It adds `load-schedule` alongside `save-schedule`, registration, and test sending.
+Schedule actions are `load-schedule`, `save-schedule`, and `remove-schedule`,
+alongside registration and test sending.
 The prepared `send-due-reminders` action checks all enabled schedules for the
 current and previous four whole minutes in Eastern Time. It claims each occurrence
 using the unique `(schedule_id, scheduled_for)` constraint before sending, then

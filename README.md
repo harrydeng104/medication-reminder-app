@@ -3,18 +3,26 @@
 ## Development
 
 The app defaults to the Reminder view. The corner ellipsis opens an option to
-enter Caregiver settings, followed by a bilingual confirmation dialog with
+enter 设置 / Settings, followed by a bilingual confirmation dialog with
 Stay on reminder focused by default. Mandarin labels are centered and bold,
 with smaller English translations below. A prominent Back
 to reminder button returns in one action. Caregiver setup, notification testing,
 schedule editing, simulated openings, history, and transcript diagnostics are
-grouped in that view. View switches preserve form state and move keyboard focus
+grouped in that view. Notification Setup, Medication Setup, and Box Log each
+have a simple bordered container. Collapsed Speech diagnostics is at the bottom.
+Mandarin labels, saved phrases, and diagnostic text are enlarged; English
+translations remain smaller. The Box Log has a small Updated timestamp rather
+than a lengthy loading/record-limit explanation. Public demonstration limitations
+remain documented here rather than appearing as a settings-screen notice.
+View switches preserve form state and move keyboard focus
 to the return button or reminder heading. Entering Caregiver stops active
 speech/listening without evaluating an unfinished answer. Confirmation prevents
 accidental navigation; it is not authorization. Setup guidance and duplicate
 headings are omitted from the elder view. Its Reminder heading is available to
 screen readers only, with the ellipsis retained in the corner. Start/Resume is
-a large circular button centered in the viewport; during an interaction Show
+a large circular button centered in the viewport; it and Back to reminder use
+a blue fill, contrasting border, raised shadow, and pressed state to look
+clickable. During an interaction Show
 answer occupies that position with the enlarged Mandarin prompt above it.
 When returning to an unfinished interaction, Show answer remains below Resume
 as a non-voice alternative. Mandarin text is larger, with small English

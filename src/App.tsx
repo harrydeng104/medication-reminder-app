@@ -432,7 +432,7 @@ function App() {
     <main className={activeTab === 'elder' ? `elder-screen ${elderBackground}` : ''}>
       <header className="screen-header">
       <h1 id="screen-heading" tabIndex={-1} className={activeTab === 'elder' ? 'sr-only' : ''}>
-        <BilingualText text={activeTab === 'elder' ? '用药提醒 / Reminder' : '照护者设置 / Caregiver settings'} />
+        <BilingualText text={activeTab === 'elder' ? '用药提醒 / Reminder' : '设置 / Settings'} />
       </h1>
       {activeTab === 'elder' && <div className="settings-menu" ref={settingsMenu}>
         <button ref={settingsButton} className="settings-toggle" type="button"
@@ -444,14 +444,14 @@ function App() {
           <button type="button" onClick={() => {
             setSettingsMenuOpen(false)
             caregiverDialog.current?.showModal()
-          }}><BilingualText text="打开照护者设置 / Open caregiver settings" /></button>
+          }}><BilingualText text="打开设置 / Open settings" /></button>
         </div>}
       </div>}
       </header>
 
       <dialog ref={caregiverDialog} aria-labelledby="caregiver-confirm-title"
         onClose={() => settingsButton.current?.focus()}>
-        <h2 id="caregiver-confirm-title"><BilingualText text="进入照护者设置？ / Open caregiver settings?" /></h2>
+        <h2 id="caregiver-confirm-title"><BilingualText text="进入设置？ / Open settings?" /></h2>
         <p><BilingualText text="此处用于设置和排查问题。 / This section is for setup and troubleshooting." /></p>
         <form method="dialog" className="confirmation-actions">
           <button autoFocus type="submit"><BilingualText text="留在提醒页面 / Stay on reminder" /></button>
@@ -507,34 +507,12 @@ function App() {
       </div>
 
       <div id="caregiver-panel" hidden={activeTab !== 'caregiver'}>
-      <p>Public demonstration: use fictional medication information only. Caregiver authorization is not implemented.</p>
       <button id="back-to-reminder" className="return-button" type="button" onClick={() => switchTab('elder')}>
         <BilingualText text="返回提醒 / Back to reminder" />
       </button>
-      <details>
-        <summary>Speech diagnostics</summary>
-        {activeReminder.error && <p role="alert">Reminder state: {activeReminder.error}</p>}
-        <p>Last recognized response: <span lang="zh-CN">{transcript || 'None'}</span></p>
-        <h3>Last two attempts</h3>
-        {speechAttempts.map((attempt) => <div key={attempt.id}>
-          <h4>Attempt {attempt.id} — {attempt.startedAt}</h4>
-          <dl>
-            <dt>Started by</dt><dd>{attempt.trigger}</dd>
-            <dt>Saved phrase</dt><dd lang="zh-CN">{attempt.expectedPhrase || '(empty)'}</dd>
-            <dt>Last provisional text</dt><dd lang="zh-CN">{attempt.interimText || '(none)'}</dd>
-            <dt>Final text evaluated</dt><dd lang="zh-CN">{attempt.finalText || '(none)'}</dd>
-            <dt>Browser supplied final text</dt><dd>{attempt.hasFinal ? 'Yes' : 'No'}</dd>
-            <dt>Outcome</dt><dd>{attempt.outcome}</dd>
-            <dt>Normalized saved phrase</dt><dd>{normalizeAnswer(attempt.expectedPhrase) || '(empty)'}</dd>
-            <dt>Normalized final text</dt><dd>{normalizeAnswer(attempt.finalText) || '(none)'}</dd>
-          </dl>
-        </div>)}
-        <p>Last 40 stage events (saved on this device; times are Eastern):</p>
-        <button type="button" onClick={voice.clearEvents}>Clear event log</button>
-        <ol>{speechEvents.map((event, index) => <li key={index}>{event}</li>)}</ol>
-      </details>
-      <section aria-labelledby="push-heading">
-        <h2 id="push-heading">Notification setup and testing</h2>
+
+      <section className="settings-section" aria-labelledby="push-heading">
+        <h2 id="push-heading">Notification Setup</h2>
         <button
           type="button"
           onClick={enableNotifications}
@@ -553,19 +531,18 @@ function App() {
         <p role="status">{pushBusy ? 'Working…' : pushStatus}</p>
       </section>
 
-      <section aria-labelledby="medication-heading">
-        <h2 id="medication-heading">Medication setup</h2>
-        <p>Enable notifications above to load this device's saved schedule. Times use Eastern Time.</p>
+      <section className="settings-section" aria-labelledby="medication-heading">
+        <h2 id="medication-heading">Medication Setup</h2>
+        <p>Enable notifications to load saved schedule.</p>
         {scheduleReady && medications.length === 0 && <p>No saved reminders.</p>}
         <ul>
           {medications.map((item) => <li key={item.id}>
-            <span lang="zh-CN">{item.phrase}</span> — {item.time} daily (Eastern Time){' '}
+            <span lang="zh-CN">{item.phrase}</span> — {item.time} daily (ET){' '}
             <button type="button" disabled={medicationBusy || pushBusy}
               onClick={() => void removeMedication(item.id)}>Remove</button>
           </li>)}
         </ul>
         <h3>Add reminder</h3>
-        <p>Use different times for separate reminders. For medicines due together, enter one combined phrase.</p>
 
         <form onSubmit={saveMedication}>
           <p>
@@ -587,7 +564,7 @@ function App() {
 
           <p>
             <label>
-              Daily reminder time (Eastern Time)
+              Daily reminder time (ET)
               <br />
               <input
                 type="time"
@@ -612,9 +589,8 @@ function App() {
 
       </section>
 
-      <section aria-labelledby="history-heading">
-      <h2 id="history-heading">Box-opening history</h2>
-      <p>One shared box. Demonstration openings only; no physical sensor is connected.</p>
+      <section className="settings-section" aria-labelledby="history-heading">
+      <h2 id="history-heading">Box Log</h2>
       <button
         type="button"
         onClick={simulateOpening}
@@ -629,7 +605,7 @@ function App() {
       {openingSaved && <p role="status">Opening saved to Supabase.</p>}
       {historyBusy && <p role="status">Loading history…</p>}
       {historyError && <p role="alert">{historyError} Displayed history may be outdated.</p>}
-      {historyLoadedAt && <p>Last loaded: {new Date(historyLoadedAt).toLocaleString('en-US', { timeZone: 'America/New_York' })} ET. Showing up to 100 newest openings.</p>}
+      {historyLoadedAt && <p className="log-updated">Updated: {new Date(historyLoadedAt).toLocaleString('en-US', { timeZone: 'America/New_York' })} ET</p>}
 
       {historyLoadedAt && openings.length === 0 ? (
         <p>No opening events to display.</p>
@@ -645,6 +621,28 @@ function App() {
         </ul>
       )}
       </section>
+      <details className="settings-section">
+        <summary>Speech diagnostics</summary>
+        {activeReminder.error && <p role="alert">Reminder state: {activeReminder.error}</p>}
+        <p>Last recognized response: <span lang="zh-CN">{transcript || 'None'}</span></p>
+        <h3>Last two attempts</h3>
+        {speechAttempts.map((attempt) => <div key={attempt.id}>
+          <h4>Attempt {attempt.id} — {attempt.startedAt}</h4>
+          <dl>
+            <dt>Started by</dt><dd>{attempt.trigger}</dd>
+            <dt>Saved phrase</dt><dd lang="zh-CN">{attempt.expectedPhrase || '(empty)'}</dd>
+            <dt>Last provisional text</dt><dd lang="zh-CN">{attempt.interimText || '(none)'}</dd>
+            <dt>Final text evaluated</dt><dd lang="zh-CN">{attempt.finalText || '(none)'}</dd>
+            <dt>Browser supplied final text</dt><dd>{attempt.hasFinal ? 'Yes' : 'No'}</dd>
+            <dt>Outcome</dt><dd>{attempt.outcome}</dd>
+            <dt>Normalized saved phrase</dt><dd>{normalizeAnswer(attempt.expectedPhrase) || '(empty)'}</dd>
+            <dt>Normalized final text</dt><dd>{normalizeAnswer(attempt.finalText) || '(none)'}</dd>
+          </dl>
+        </div>)}
+        <p>Last 40 stage events (saved on this device; times are Eastern):</p>
+        <button type="button" onClick={voice.clearEvents}>Clear event log</button>
+        <ol>{speechEvents.map((event, index) => <li key={index}>{event}</li>)}</ol>
+      </details>
       </div>
     </main>
   )

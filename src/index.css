@@ -38,6 +38,46 @@ main {
   font-size: 1.5rem;
 }
 
+#caregiver-panel [lang="zh-CN"],
+.screen-header .primary-label,
+.settings-options .primary-label,
+dialog .primary-label {
+  font-size: 2rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#caregiver-panel input:not([type="time"]) {
+  font-size: 1.5rem;
+}
+
+.settings-section {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #aaa;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.settings-section h2 {
+  margin-top: 0;
+}
+
+.settings-section input {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.settings-section summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.log-updated {
+  color: #595959;
+  font-size: 0.85rem;
+}
+
 .secondary-label {
   display: block;
   margin-top: 0.3rem;
@@ -199,6 +239,42 @@ dialog::backdrop {
 
 .return-button .secondary-label {
   color: #ddd;
+}
+
+.return-button,
+#elder-panel .elder-action {
+  border: 2px solid #123b72;
+  background: #245a9a;
+  color: white;
+  box-shadow: 0 5px 0 #123b72;
+  cursor: pointer;
+}
+
+#elder-panel .elder-action .secondary-label,
+.return-button .secondary-label {
+  color: white;
+}
+
+.return-button:hover,
+#elder-panel .elder-action:hover:not(:disabled) {
+  background: #1b497f;
+}
+
+.return-button:active,
+#elder-panel .elder-action:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #123b72;
+}
+
+#elder-panel .elder-action:disabled {
+  border-color: #777;
+  background: #eee;
+  color: #666;
+  box-shadow: none;
+}
+
+#elder-panel .elder-action:disabled .secondary-label {
+  color: #666;
 }
 
 button:focus-visible {

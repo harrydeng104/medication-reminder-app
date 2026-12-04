@@ -65,6 +65,17 @@ dialog .primary-label {
   font: inherit;
 }
 
+.settings-section button {
+  font: inherit;
+  padding: 0.4rem 0.7rem;
+  margin: 0.2rem 0;
+  cursor: pointer;
+}
+
+.settings-section button:disabled {
+  cursor: default;
+}
+
 .settings-section summary {
   cursor: pointer;
   font-weight: 700;

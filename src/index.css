@@ -47,10 +47,6 @@ dialog .primary-label {
   overflow-wrap: anywhere;
 }
 
-#caregiver-panel input:not([type="time"]) {
-  font-size: 1.5rem;
-}
-
 .settings-section {
   margin: 1rem 0;
   padding: 1rem;

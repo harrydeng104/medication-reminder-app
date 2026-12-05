@@ -25,14 +25,15 @@ a large circular button centered in the viewport; it and Back to reminder use
 a red fill, contrasting border, raised shadow, and pressed state to look
 clickable. During an interaction Show
 answer occupies that position with the enlarged Mandarin prompt above it.
-When returning to an unfinished interaction, Show answer remains below Resume
-as a non-voice alternative. Mandarin text is larger, with small English
+When returning to an unfinished interaction, only Resume is shown. Show answer
+is available after resuming and as the central fallback if voice fails. Mandarin text is larger, with small English
 translations beneath. The no-reminder screen centers 暂无提醒 / No reminder on
 a pale red background (`#f8d7da`). The background is pale yellow while a question
 is speaking, pale green while listening, and white when ready or displaying an
 answer/confirmation. Completed results retain white even after the active
-reminder record clears. There is no microphone symbol. Startup and listening
-text is retained for screen readers but hidden visually. Errors remain
+reminder record clears. There is no microphone symbol. Startup
+text is retained for screen readers but hidden visually. Listening also
+shows 正在听 / Listening beneath the central control. Errors remain
 available in Speech diagnostics. A completed answer or confirmation is displayed
 alone, without voice errors or recovery instructions. If voice fails before a
 result, the old prompt is replaced by one short instruction: Close and reopen
@@ -66,7 +67,8 @@ blocks the npm PowerShell wrapper. The build command includes TypeScript checks.
 Preview serves an existing production build; it does not build it first.
 
 Medication setup stores multiple daily reminders in Supabase, each with a
-familiar Mandarin phrase and Eastern time. Enable notifications first; public
+familiar Mandarin phrase and Eastern time. Saved times display in 12-hour AM/PM
+format; the time-entry control keeps the browser's native format. Enable notifications first; public
 registration loads the reminders linked to that subscription. A simple list has
 Remove buttons, with one Add reminder form below. Change a reminder by removing
 it and adding its replacement; there is no edit mode. Removing

@@ -20,6 +20,12 @@ function applicationServerKey(value: string) {
 type Medication = { id: string; phrase: string; time: string }
 type Opening = { id: string; opened_at: string }
 
+function formatScheduleTime(time: string) {
+  const [hour, minute] = time.split(':')
+  const hours = Number(hour)
+  return `${hours % 12 || 12}:${minute} ${hours >= 12 ? 'PM' : 'AM'}`
+}
+
 function BilingualText({ text }: { text: string }) {
   const [chinese, ...english] = text.split(' / ')
   return <>
@@ -490,7 +496,7 @@ function App() {
 
         {voiceProblem && <p className="elder-message" role="alert"><BilingualText
           text={voice.phase === 'blocked' ? '关闭后重开 / Close and reopen' : '请查看答案 / Please view the answer'} /></p>}
-        {activeReminder.reminder && !voice.completed && !voiceProblem && voice.active &&
+        {activeReminder.reminder && !voice.completed && (voice.active || voiceProblem) &&
           <button className="elder-action" type="button" onClick={showAnswer} disabled={activeReminder.busy}>
             <BilingualText text="查看答案 / Show answer" />
           </button>}
@@ -499,10 +505,6 @@ function App() {
           {voice.active && listening && <p aria-hidden="true">
             <BilingualText text="正在听 / Listening" />
           </p>}
-          {activeReminder.reminder && !voice.completed && !voice.active && activeReminder.reminder.started_at &&
-            <button type="button" onClick={showAnswer} disabled={activeReminder.busy}>
-              <BilingualText text="查看答案 / Show answer" />
-            </button>}
           {!voice.completed && !voiceProblem && activeReminder.error && <p role="alert"><BilingualText
             text="暂时无法载入提醒，请稍后重试。 / Unable to load the reminder. Please try again." /></p>}
           {!voice.completed && !voiceProblem && answerFeedback && <p role="status"><BilingualText text={answerFeedback} /></p>}
@@ -541,7 +543,7 @@ function App() {
         {scheduleReady && medications.length === 0 && <p>No saved reminders.</p>}
         <ul>
           {medications.map((item) => <li key={item.id}>
-            <span lang="zh-CN">{item.phrase}</span> — {item.time} daily (ET){' '}
+            <span lang="zh-CN">{item.phrase}</span> — {formatScheduleTime(item.time)} daily (ET){' '}
             <button type="button" disabled={medicationBusy || pushBusy}
               onClick={() => void removeMedication(item.id)}>Remove</button>
           </li>)}
